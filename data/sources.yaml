@@ -14,7 +14,7 @@ collection:
 
 sources:
   - id: red_tool_3
-    title: Tool 3: How To Deliver the Re-Engineered Discharge at Your Hospital
+    title: "Tool 3: How To Deliver the Re-Engineered Discharge at Your Hospital"
     url: https://www.ahrq.gov/patient-safety/settings/hospital/red/toolkit/redtool3.html
     publisher: Agency for Healthcare Research and Quality
     source_type: workflow_toolkit
@@ -52,7 +52,7 @@ sources:
     cataloged_on: 2026-12-11
 
   - id: red_tool_5
-    title: Tool 5: How To Conduct a Postdischarge Followup Phone Call
+    title: "Tool 5: How To Conduct a Postdischarge Followup Phone Call"
     url: https://www.ahrq.gov/patient-safety/settings/hospital/red/toolkit/redtool5.html
     publisher: Agency for Healthcare Research and Quality
     source_type: workflow_toolkit
@@ -70,7 +70,7 @@ sources:
     cataloged_on: 2026-12-11
 
   - id: red_tool_6
-    title: Tool 6: How To Monitor RED Implementation and Outcomes
+    title: "Tool 6: How To Monitor RED Implementation and Outcomes"
     url: https://www.ahrq.gov/patient-safety/settings/hospital/red/toolkit/redtool6.html
     publisher: Agency for Healthcare Research and Quality
     source_type: workflow_toolkit
