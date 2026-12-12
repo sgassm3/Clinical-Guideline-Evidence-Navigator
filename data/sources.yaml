@@ -1,0 +1,89 @@
+# Curated source catalog for the initial workflow evidence collection.
+# These AHRQ pages are toolkit materials, not a clinical practice guideline.
+collection:
+  id: ahrq_red_toolkit
+  title: Re-Engineered Discharge (RED) Toolkit
+  publisher: Agency for Healthcare Research and Quality
+  source_type: workflow_toolkit
+  landing_page: https://www.ahrq.gov/patient-safety/settings/hospital/red/toolkit/index.html
+  scope_note: >-
+    Supports questions about discharge workflow preparation, communication,
+    postdischarge follow-up, and implementation monitoring. It does not provide
+    patient-specific diagnosis or treatment recommendations.
+  cataloged_on: 2026-12-11
+
+sources:
+  - id: red_tool_3
+    title: Tool 3: How To Deliver the Re-Engineered Discharge at Your Hospital
+    url: https://www.ahrq.gov/patient-safety/settings/hospital/red/toolkit/redtool3.html
+    publisher: Agency for Healthcare Research and Quality
+    source_type: workflow_toolkit
+    topics:
+      - discharge preparation
+      - care-team communication
+      - patient and caregiver education
+      - follow-up appointments
+    sections:
+      - Role of the Discharge Educator
+      - The After Hospital Care Plan
+      - Table 1. RED Components and Discharge Educator Responsibilities
+      - Confer With the In-Hospital Medical Team
+      - Arrange To Meet With Patient, Family, and Other Caregivers
+    page_reviewed: 2025-03
+    cataloged_on: 2026-12-11
+
+  - id: red_tool_3_continued
+    title: Tool 3 Continued
+    url: https://www.ahrq.gov/patient-safety/settings/hospital/red/toolkit/redtool3a.html
+    publisher: Agency for Healthcare Research and Quality
+    source_type: workflow_toolkit
+    topics:
+      - discharge preparation
+      - patient communication
+      - teach-back
+      - pending test results
+      - care transitions
+    sections:
+      - Follow Up on Test or Lab Results That Are Pending at Discharge
+      - Teach the Content of a Written Discharge Plan in a Way the Patient Can Understand
+      - Assess the Degree of Patient Understanding
+      - Transmit the Discharge Summary to the Postdischarge Clinician
+    page_reviewed: 2025-03
+    cataloged_on: 2026-12-11
+
+  - id: red_tool_5
+    title: Tool 5: How To Conduct a Postdischarge Followup Phone Call
+    url: https://www.ahrq.gov/patient-safety/settings/hospital/red/toolkit/redtool5.html
+    publisher: Agency for Healthcare Research and Quality
+    source_type: workflow_toolkit
+    topics:
+      - postdischarge follow-up
+      - continuity of care
+      - patient communication
+      - follow-up documentation
+    sections:
+      - Preparing for the Phone Call
+      - Conducting the Phone Call
+      - Documenting Your Call
+      - Communicating With the PCP
+    page_reviewed: 2025-03
+    cataloged_on: 2026-12-11
+
+  - id: red_tool_6
+    title: Tool 6: How To Monitor RED Implementation and Outcomes
+    url: https://www.ahrq.gov/patient-safety/settings/hospital/red/toolkit/redtool6.html
+    publisher: Agency for Healthcare Research and Quality
+    source_type: workflow_toolkit
+    topics:
+      - implementation monitoring
+      - process measures
+      - outcome measures
+      - quality improvement
+    sections:
+      - Selecting and Specifying Measures
+      - Implementation Measures
+      - Outcome Measures
+      - Measurement Timing and Frequency
+      - Taking Action
+    page_reviewed: 2025-03
+    cataloged_on: 2026-12-11
