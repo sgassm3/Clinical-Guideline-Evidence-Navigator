@@ -7,6 +7,12 @@ import httpx
 import yaml
 from bs4 import BeautifulSoup
 
+SOURCE_USER_AGENT = "Mozilla/5.0 (compatible; ClinicalGuidelineEvidenceNavigator/0.1)"
+
+
+class SourceAccessError(RuntimeError):
+    """A source page could not be read from the network or local cache."""
+
 
 @dataclass(frozen=True)
 class Source:
@@ -57,24 +63,59 @@ def load_sources(catalog_path: Path) -> list[Source]:
     return sources
 
 
-def read_source_page(source: Source, client: httpx.Client | None = None) -> str:
-    """Fetch a page and return its readable text, preserving section headings."""
+def read_source_page(
+    source: Source,
+    client: httpx.Client | None = None,
+    cache_path: Path | None = None,
+) -> str:
+    """Read a cached page or fetch it, then return its readable text."""
+    if cache_path is not None and cache_path.is_file():
+        html = cache_path.read_text(encoding="utf-8", errors="replace")
+        return _extract_page_text(source, html)
+
     if client is None:
         with httpx.Client(
             follow_redirects=True,
             timeout=20.0,
-            headers={"User-Agent": "ClinicalGuidelineEvidenceNavigator/0.1"},
+            headers={"User-Agent": SOURCE_USER_AGENT},
         ) as page_client:
-            return _read_page(source, page_client)
+            return _read_page(source, page_client, cache_path)
 
-    return _read_page(source, client)
+    return _read_page(source, client, cache_path)
 
 
-def _read_page(source: Source, client: httpx.Client) -> str:
-    response = client.get(source.url)
-    response.raise_for_status()
+def _read_page(source: Source, client: httpx.Client, cache_path: Path | None) -> str:
+    try:
+        response = client.get(source.url)
+    except httpx.RequestError as error:
+        raise SourceAccessError(f"Could not fetch {source.url}: {error}") from error
 
-    soup = BeautifulSoup(response.text, "html.parser")
+    if response.status_code == 202 and response.headers.get("x-amzn-waf-action") == "challenge":
+        raise _browser_download_message(source, cache_path)
+    if response.status_code == 403:
+        raise _browser_download_message(source, cache_path)
+
+    try:
+        response.raise_for_status()
+    except httpx.HTTPStatusError as error:
+        raise SourceAccessError(
+            f"AHRQ returned HTTP {response.status_code} for {source.url}."
+        ) from error
+
+    return _extract_page_text(source, response.text)
+
+
+def _browser_download_message(source: Source, cache_path: Path | None) -> SourceAccessError:
+    expected_path = cache_path or Path("data") / "cache" / f"{source.id}.html"
+    return SourceAccessError(
+        "AHRQ requires browser verification for this page. Open the official URL in a "
+        f"browser and save it as HTML to '{expected_path}', then rerun ingestion. URL: {source.url}"
+    )
+
+
+def _extract_page_text(source: Source, html: str) -> str:
+    """Extract readable content from a page already fetched or saved locally."""
+    soup = BeautifulSoup(html, "html.parser")
     content = soup.find("main") or soup.find("article") or soup.body or soup
 
     for unwanted in content.select("script, style, nav, footer, header, form"):
@@ -90,6 +131,9 @@ def _read_page(source: Source, client: httpx.Client) -> str:
             text_blocks.append(text)
 
     if not text_blocks:
-        raise ValueError(f"No readable page text was found for source '{source.id}'.")
+        raise SourceAccessError(
+            f"No readable content was found for '{source.id}'. The saved page may be an "
+            "AHRQ browser verification screen; save the actual toolkit page as HTML."
+        )
 
     return "\n\n".join(text_blocks)

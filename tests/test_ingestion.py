@@ -6,9 +6,11 @@ import pytest
 from clinical_guideline_evidence_navigator.ingestion import (
     Source,
     chunk_page,
+    ingest_catalog,
     load_sources,
     read_source_page,
 )
+from clinical_guideline_evidence_navigator.ingestion.sources import SourceAccessError
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -56,6 +58,67 @@ def test_read_source_page_keeps_headings_and_removes_navigation() -> None:
     assert "Confirm the follow-up appointment." in page_text
     assert "Navigation should not appear." not in page_text
     assert "Footer text should not appear." not in page_text
+
+
+def test_read_source_page_uses_local_html_cache(tmp_path: Path) -> None:
+    source = _example_source()
+    cache_path = tmp_path / f"{source.id}.html"
+    cache_path.write_text(
+        "<main><h1>Cached page</h1><p>Cached source content.</p></main>",
+        encoding="utf-8",
+    )
+
+    def should_not_request(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("A cached page should not trigger an HTTP request.")
+
+    with httpx.Client(transport=httpx.MockTransport(should_not_request)) as client:
+        page_text = read_source_page(source, client, cache_path)
+
+    assert "## Cached page" in page_text
+    assert "Cached source content." in page_text
+
+
+def test_ingest_catalog_accepts_browser_htm_extension(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    cache_dir = data_dir / "cache"
+    cache_dir.mkdir(parents=True)
+    (data_dir / "sources.yaml").write_text(
+        "sources:\n"
+        "  - id: local_source\n"
+        "    title: Local source\n"
+        "    url: https://example.org/local\n"
+        "    publisher: Example publisher\n"
+        "    source_type: workflow_toolkit\n",
+        encoding="utf-8",
+    )
+    (cache_dir / "local_source.htm").write_text(
+        "<main><h1>Discharge preparation</h1><p>Prepare the plan.</p></main>",
+        encoding="utf-8",
+    )
+
+    passages = ingest_catalog(data_dir / "sources.yaml")
+
+    assert len(passages) == 1
+    assert passages[0].section == "Discharge preparation"
+    assert passages[0].text == "Prepare the plan."
+
+
+def test_read_source_page_explains_browser_verification(tmp_path: Path) -> None:
+    source = _example_source()
+    cache_path = tmp_path / f"{source.id}.html"
+
+    def challenge(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            202,
+            headers={"x-amzn-waf-action": "challenge"},
+            text="JavaScript is disabled",
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(challenge)) as client:
+        with pytest.raises(SourceAccessError, match="save it as HTML") as error:
+            read_source_page(source, client, cache_path)
+
+    assert str(cache_path) in str(error.value)
 
 
 def test_chunk_page_preserves_citation_metadata_and_section() -> None:

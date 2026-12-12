@@ -1,0 +1,65 @@
+from pathlib import Path
+
+import pytest
+
+from clinical_guideline_evidence_navigator.ingestion import EvidencePassage
+from clinical_guideline_evidence_navigator.retrieval import TfidfRetriever
+from eval.retrieval_eval import evaluate_retrieval, load_questions
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_load_questions_reads_answerable_and_unanswerable_examples() -> None:
+    questions = load_questions(PROJECT_ROOT / "eval" / "questions.yaml")
+
+    assert len(questions) == 12
+    assert any(question.answerable for question in questions)
+    assert any(not question.answerable for question in questions)
+    assert all(
+        question.expected_source_ids if question.answerable else not question.expected_source_ids
+        for question in questions
+    )
+
+
+def test_evaluation_reports_ranking_metrics_and_tunes_cutoff() -> None:
+    passages = [
+        _passage("follow-up", "Follow-up appointments should be arranged before discharge."),
+        _passage("medication", "Review the medication list with the care team."),
+    ]
+    questions = load_questions(PROJECT_ROOT / "eval" / "questions.yaml")
+    focused_questions = [
+        question
+        for question in questions
+        if question.id in {"followup_appointments", "individual_insulin_dose"}
+    ]
+
+    report = evaluate_retrieval(TfidfRetriever(passages), focused_questions, top_k=2)
+
+    assert report.recall_at_k == 1.0
+    assert report.mean_reciprocal_rank == 1.0
+    assert 0.0 <= report.recommended_min_score <= 1.0
+    assert 0.0 <= report.cutoff_metrics.false_accept_rate <= 1.0
+
+
+def test_evaluation_requires_both_answerability_labels() -> None:
+    questions = load_questions(PROJECT_ROOT / "eval" / "questions.yaml")
+    answerable_only = [question for question in questions if question.answerable]
+    retriever = TfidfRetriever([_passage("follow-up", "Follow-up appointments after discharge.")])
+
+    with pytest.raises(ValueError, match="unanswerable question"):
+        evaluate_retrieval(retriever, answerable_only)
+
+
+def _passage(passage_id: str, text: str) -> EvidencePassage:
+    source_id = "red_tool_3" if passage_id == "follow-up" else "red_tool_5"
+    return EvidencePassage(
+        passage_id=passage_id,
+        source_id=source_id,
+        source_title="Example source",
+        source_url="https://example.org/workflow",
+        source_publisher="Example publisher",
+        page_reviewed="2025-03",
+        section="Discharge workflow",
+        text=text,
+    )

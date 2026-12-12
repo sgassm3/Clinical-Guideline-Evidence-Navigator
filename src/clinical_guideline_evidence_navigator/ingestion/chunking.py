@@ -6,8 +6,7 @@ import re
 
 import httpx
 
-from .sources import Source
-from .sources import load_sources, read_source_page
+from .sources import SOURCE_USER_AGENT, Source, load_sources, read_source_page
 
 
 @dataclass(frozen=True)
@@ -118,16 +117,33 @@ def _split_long_text(text: str, limit: int, overlap: int) -> list[str]:
     return [re.sub(r"\s+", " ", piece) for piece in pieces if piece]
 
 
-def ingest_catalog(catalog_path: Path) -> list[EvidencePassage]:
-    """Fetch every catalog page and return all of its evidence passages."""
+def ingest_catalog(
+    catalog_path: Path,
+    cache_dir: Path | None = None,
+) -> list[EvidencePassage]:
+    """Read cached pages when available, otherwise fetch each catalog page."""
     passages = []
     sources = load_sources(catalog_path)
+    page_cache = cache_dir or catalog_path.parent / "cache"
     with httpx.Client(
         follow_redirects=True,
         timeout=20.0,
-        headers={"User-Agent": "ClinicalGuidelineEvidenceNavigator/0.1"},
+        headers={"User-Agent": SOURCE_USER_AGENT},
     ) as client:
         for source in sources:
-            page_text = read_source_page(source, client)
+            cache_path = _find_cached_page(page_cache, source.id)
+            page_text = read_source_page(source, client, cache_path)
             passages.extend(chunk_page(source, page_text))
     return passages
+
+
+def _find_cached_page(cache_dir: Path, source_id: str) -> Path:
+    """Accept the .htm extension used by some browsers' Save As dialogs."""
+    html_path = cache_dir / f"{source_id}.html"
+    htm_path = cache_dir / f"{source_id}.htm"
+
+    for candidate in (html_path, htm_path):
+        if candidate.is_file() and candidate.stat().st_size > 0:
+            return candidate
+
+    return html_path

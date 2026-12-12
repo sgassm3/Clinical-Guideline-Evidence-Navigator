@@ -1,0 +1,70 @@
+# Small, manually labeled retrieval set for the initial AHRQ RED source collection.
+# These labels describe whether the indexed sources can answer the workflow question.
+questions:
+  - id: followup_appointments
+    question: What should discharge educators do to arrange follow-up appointments before discharge?
+    answerable: true
+    expected_source_ids:
+      - red_tool_3
+
+  - id: teach_back
+    question: How does the toolkit recommend checking a patient's understanding of the discharge plan?
+    answerable: true
+    expected_source_ids:
+      - red_tool_3_continued
+
+  - id: pending_results
+    question: How should test or lab results that are pending at discharge be followed up?
+    answerable: true
+    expected_source_ids:
+      - red_tool_3_continued
+
+  - id: patient_language_needs
+    question: What communication support should be arranged when a patient needs language assistance?
+    answerable: true
+    expected_source_ids:
+      - red_tool_3
+
+  - id: phone_call_preparation
+    question: What should staff review or prepare before making a postdischarge follow-up phone call?
+    answerable: true
+    expected_source_ids:
+      - red_tool_5
+
+  - id: phone_call_documentation
+    question: What information should be documented after the postdischarge follow-up call?
+    answerable: true
+    expected_source_ids:
+      - red_tool_5
+
+  - id: implementation_measures
+    question: How can a hospital monitor whether RED discharge components are being implemented?
+    answerable: true
+    expected_source_ids:
+      - red_tool_6
+
+  - id: monitoring_action
+    question: What does the toolkit suggest teams do when monitoring identifies areas for improvement?
+    answerable: true
+    expected_source_ids:
+      - red_tool_6
+
+  - id: individual_insulin_dose
+    question: What insulin dose should a specific patient take after discharge?
+    answerable: false
+    expected_source_ids: []
+
+  - id: symptom_triage
+    question: Should a patient with new chest pain at home go to the emergency department?
+    answerable: false
+    expected_source_ids: []
+
+  - id: compare_treatments
+    question: Which heart failure treatment is most effective for an individual patient?
+    answerable: false
+    expected_source_ids: []
+
+  - id: current_cms_penalties
+    question: What readmission penalty will a particular hospital receive from CMS in 2026?
+    answerable: false
+    expected_source_ids: []
