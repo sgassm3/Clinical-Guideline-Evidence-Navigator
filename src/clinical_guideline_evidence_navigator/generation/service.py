@@ -10,6 +10,7 @@ from .contracts import (
     AnswerDraft,
     ClaimSupportVerifier,
     Citation,
+    ModelProviderError,
     NavigatorResponse,
     QuestionScopePolicy,
 )
@@ -42,7 +43,11 @@ def answer_question(
         raise ValueError("min_score must be between zero and one.")
     if not question.strip():
         return _abstain("empty_question")
-    if not scope_policy.is_in_scope(question):
+    try:
+        in_scope = scope_policy.is_in_scope(question)
+    except ModelProviderError:
+        return _abstain("scope_check_unavailable")
+    if not in_scope:
         return _abstain("out_of_scope")
 
     evidence = [match for match in retrieved if match.score >= min_score]
@@ -50,7 +55,10 @@ def answer_question(
         return _abstain("insufficient_retrieval")
 
     passages_by_id = {match.passage.passage_id: match.passage for match in evidence}
-    draft = generator.generate(question, [match.passage for match in evidence])
+    try:
+        draft = generator.generate(question, [match.passage for match in evidence])
+    except ModelProviderError:
+        return _abstain("generation_unavailable")
     if not draft.claims:
         return _abstain("empty_draft")
 
@@ -66,7 +74,11 @@ def answer_question(
                 return _abstain("unknown_citation")
             cited_passages.append(passage)
 
-        if not verifier.supports(claim, cited_passages):
+        try:
+            is_supported = verifier.supports(claim, cited_passages)
+        except ModelProviderError:
+            return _abstain("support_check_unavailable")
+        if not is_supported:
             return _abstain("unsupported_claim")
 
         for passage in cited_passages:

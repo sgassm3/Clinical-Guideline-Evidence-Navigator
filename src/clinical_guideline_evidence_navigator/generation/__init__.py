@@ -5,10 +5,12 @@ from .contracts import (
     AnswerDraft,
     ClaimSupportVerifier,
     Citation,
+    ModelProviderError,
     NavigatorResponse,
     QuestionScopePolicy,
 )
 from .service import ABSTENTION_TEXT, AnswerGenerator, answer_question
+from .ollama_provider import OllamaWorkflowProvider
 
 __all__ = [
     "ABSTENTION_TEXT",
@@ -17,7 +19,9 @@ __all__ = [
     "AnswerDraft",
     "ClaimSupportVerifier",
     "Citation",
+    "ModelProviderError",
     "NavigatorResponse",
+    "OllamaWorkflowProvider",
     "QuestionScopePolicy",
     "answer_question",
 ]

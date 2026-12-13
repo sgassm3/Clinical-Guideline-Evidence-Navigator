@@ -58,3 +58,7 @@ class QuestionScopePolicy(Protocol):
 
     def is_in_scope(self, question: str) -> bool:
         """Return False for patient-specific clinical or out-of-domain requests."""
+
+
+class ModelProviderError(RuntimeError):
+    """A model call failed, so the answer workflow should fail closed."""
