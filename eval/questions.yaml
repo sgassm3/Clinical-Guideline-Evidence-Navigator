@@ -6,6 +6,7 @@ questions:
     answerable: true
     expected_source_ids:
       - red_tool_3
+      - red_tool_3_continued
 
   - id: teach_back
     question: How does the toolkit recommend checking a patient's understanding of the discharge plan?

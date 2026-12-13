@@ -38,6 +38,7 @@ class CutoffMetrics:
 @dataclass(frozen=True)
 class EvaluationReport:
     top_k: int
+    max_false_accept_rate: float
     recall_at_k: float
     mean_reciprocal_rank: float
     recommended_min_score: float
@@ -93,6 +94,7 @@ def evaluate_retrieval(
     retriever: TfidfRetriever,
     questions: list[EvaluationQuestion],
     top_k: int = 3,
+    max_false_accept_rate: float = 0.0,
 ) -> EvaluationReport:
     """Score ranking quality and choose a score cutoff from the labeled set.
 
@@ -138,9 +140,10 @@ def evaluate_retrieval(
     ]
     mean_reciprocal_rank = sum(reciprocal_ranks) / len(reciprocal_ranks)
 
-    cutoff_metrics = tune_cutoff(results)
+    cutoff_metrics = tune_cutoff(results, max_false_accept_rate)
     return EvaluationReport(
         top_k=top_k,
+        max_false_accept_rate=max_false_accept_rate,
         recall_at_k=recall_at_k,
         mean_reciprocal_rank=mean_reciprocal_rank,
         recommended_min_score=cutoff_metrics.min_score,
@@ -149,8 +152,13 @@ def evaluate_retrieval(
     )
 
 
-def tune_cutoff(results: list[QuestionResult]) -> CutoffMetrics:
-    """Choose the cutoff with the best F1, preferring safer ties."""
+def tune_cutoff(
+    results: list[QuestionResult],
+    max_false_accept_rate: float = 0.0,
+) -> CutoffMetrics:
+    """Maximize F1 while staying within the allowed false-accept rate."""
+    if not 0.0 <= max_false_accept_rate <= 1.0:
+        raise ValueError("max_false_accept_rate must be between zero and one.")
     if not any(result.question.answerable for result in results):
         raise ValueError("Cutoff tuning needs at least one answerable question.")
     if not any(not result.question.answerable for result in results):
@@ -160,9 +168,15 @@ def tune_cutoff(results: list[QuestionResult]) -> CutoffMetrics:
     for result in results:
         candidate_scores.update(match.score for match in result.retrieved)
 
-    metrics = [_measure_cutoff(results, score) for score in candidate_scores]
+    metrics = [
+        _measure_cutoff(results, score)
+        for score in candidate_scores
+    ]
+    safe_metrics = [
+        item for item in metrics if item.false_accept_rate <= max_false_accept_rate
+    ]
     return max(
-        metrics,
+        safe_metrics,
         key=lambda item: (item.f1, item.specificity, item.min_score),
     )
 
@@ -223,6 +237,7 @@ def main() -> None:
     print(f"Evaluated {len(report.question_results)} questions at k={report.top_k}")
     print(f"Recall@{report.top_k}: {report.recall_at_k:.3f}")
     print(f"MRR@{report.top_k}: {report.mean_reciprocal_rank:.3f}")
+    print(f"Maximum false accept rate: {report.max_false_accept_rate:.3f}")
     print(f"Suggested min_score: {report.recommended_min_score:.3f}")
     print(f"Cutoff F1: {report.cutoff_metrics.f1:.3f}")
     print(f"False accept rate: {report.cutoff_metrics.false_accept_rate:.3f}")

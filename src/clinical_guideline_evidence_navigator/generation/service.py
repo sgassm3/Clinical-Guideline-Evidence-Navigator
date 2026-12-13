@@ -1,0 +1,96 @@
+"""Coordinate evidence-grounded answers and fail closed when checks fail."""
+
+from collections.abc import Sequence
+from typing import Protocol
+
+from clinical_guideline_evidence_navigator.ingestion import EvidencePassage
+from clinical_guideline_evidence_navigator.retrieval import RetrievedPassage
+
+from .contracts import (
+    AnswerDraft,
+    ClaimSupportVerifier,
+    Citation,
+    NavigatorResponse,
+    QuestionScopePolicy,
+)
+
+ABSTENTION_TEXT = "Insufficient evidence in the indexed sources"
+DEFAULT_MIN_SCORE = 0.262
+
+
+class AnswerGenerator(Protocol):
+    """Create short claims using only the passages supplied to the generator."""
+
+    def generate(
+        self,
+        question: str,
+        passages: Sequence[EvidencePassage],
+    ) -> AnswerDraft:
+        """Return answer claims with the passage IDs that support each claim."""
+
+
+def answer_question(
+    question: str,
+    retrieved: Sequence[RetrievedPassage],
+    generator: AnswerGenerator,
+    verifier: ClaimSupportVerifier,
+    scope_policy: QuestionScopePolicy,
+    min_score: float = DEFAULT_MIN_SCORE,
+) -> NavigatorResponse:
+    """Generate a response only when scope, retrieval, and support checks pass."""
+    if not 0.0 <= min_score <= 1.0:
+        raise ValueError("min_score must be between zero and one.")
+    if not question.strip():
+        return _abstain("empty_question")
+    if not scope_policy.is_in_scope(question):
+        return _abstain("out_of_scope")
+
+    evidence = [match for match in retrieved if match.score >= min_score]
+    if not evidence:
+        return _abstain("insufficient_retrieval")
+
+    passages_by_id = {match.passage.passage_id: match.passage for match in evidence}
+    draft = generator.generate(question, [match.passage for match in evidence])
+    if not draft.claims:
+        return _abstain("empty_draft")
+
+    citations_by_id: dict[str, Citation] = {}
+    for claim in draft.claims:
+        if not claim.text.strip() or not claim.passage_ids:
+            return _abstain("missing_citation")
+
+        cited_passages = []
+        for passage_id in claim.passage_ids:
+            passage = passages_by_id.get(passage_id)
+            if passage is None:
+                return _abstain("unknown_citation")
+            cited_passages.append(passage)
+
+        if not verifier.supports(claim, cited_passages):
+            return _abstain("unsupported_claim")
+
+        for passage in cited_passages:
+            citations_by_id.setdefault(
+                passage.passage_id,
+                Citation(
+                    passage_id=passage.passage_id,
+                    source_id=passage.source_id,
+                    source_title=passage.source_title,
+                    source_url=passage.source_url,
+                    page_reviewed=passage.page_reviewed,
+                    section=passage.section,
+                    excerpt=passage.text,
+                ),
+            )
+
+    answer = " ".join(claim.text.strip() for claim in draft.claims)
+    return NavigatorResponse(answer, tuple(citations_by_id.values()), abstained=False)
+
+
+def _abstain(reason: str) -> NavigatorResponse:
+    return NavigatorResponse(
+        answer=ABSTENTION_TEXT,
+        citations=(),
+        abstained=True,
+        abstention_reason=reason,
+    )

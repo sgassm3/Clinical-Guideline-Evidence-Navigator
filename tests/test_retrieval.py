@@ -27,7 +27,7 @@ def test_search_filters_weak_matches() -> None:
     ]
     retriever = TfidfRetriever(passages)
 
-    results = retriever.search("intergalactic spacecraft", top_k=1, min_score=0.1)
+    results = retriever.search("intergalactic spacecraft", top_k=1)
 
     assert results == []
 
@@ -56,6 +56,28 @@ def test_search_keeps_negation_terms_in_the_vocabulary() -> None:
     assert [result.passage.passage_id for result in results] == ["not-approved"]
 
 
+def test_search_matches_related_word_forms_in_section_headings() -> None:
+    passages = [
+        _passage(
+            "documenting-call",
+            "Document calls in the medical record for quality improvement.",
+            section="Documenting Your Call",
+        ),
+        _passage(
+            "call-followup",
+            "Arrange a specialist visit before the patient leaves the hospital.",
+            section="Appointment Scheduling",
+        ),
+    ]
+    retriever = TfidfRetriever(passages)
+
+    results = retriever.search(
+        "What information should be documented after the postdischarge follow-up call?"
+    )
+
+    assert results[0].passage.passage_id == "documenting-call"
+
+
 def test_search_returns_no_results_for_blank_question() -> None:
     retriever = TfidfRetriever([_passage("one", "Prepare the discharge plan.")])
 
@@ -78,7 +100,11 @@ def test_search_rejects_invalid_limits(top_k: int, min_score: float) -> None:
         retriever.search("discharge", top_k=top_k, min_score=min_score)
 
 
-def _passage(passage_id: str, text: str) -> EvidencePassage:
+def _passage(
+    passage_id: str,
+    text: str,
+    section: str = "Discharge workflow",
+) -> EvidencePassage:
     return EvidencePassage(
         passage_id=passage_id,
         source_id="example_source",
@@ -86,6 +112,6 @@ def _passage(passage_id: str, text: str) -> EvidencePassage:
         source_url="https://example.org/workflow",
         source_publisher="Example publisher",
         page_reviewed="2025-03",
-        section="Discharge workflow",
+        section=section,
         text=text,
     )

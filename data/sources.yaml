@@ -43,7 +43,10 @@ sources:
       - teach-back
       - pending test results
       - care transitions
+      - follow-up appointments
     sections:
+      - Make Appointments for Followup and Postdischarge Tests/Labs
+      - Determine Best Times for Appointments and Make Appointments
       - Follow Up on Test or Lab Results That Are Pending at Discharge
       - Teach the Content of a Written Discharge Plan in a Way the Patient Can Understand
       - Assess the Degree of Patient Understanding

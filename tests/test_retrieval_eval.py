@@ -12,10 +12,17 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 def test_load_questions_reads_answerable_and_unanswerable_examples() -> None:
     questions = load_questions(PROJECT_ROOT / "eval" / "questions.yaml")
+    appointment_question = next(
+        question for question in questions if question.id == "followup_appointments"
+    )
 
     assert len(questions) == 12
     assert any(question.answerable for question in questions)
     assert any(not question.answerable for question in questions)
+    assert appointment_question.expected_source_ids == {
+        "red_tool_3",
+        "red_tool_3_continued",
+    }
     assert all(
         question.expected_source_ids if question.answerable else not question.expected_source_ids
         for question in questions
@@ -39,7 +46,8 @@ def test_evaluation_reports_ranking_metrics_and_tunes_cutoff() -> None:
     assert report.recall_at_k == 1.0
     assert report.mean_reciprocal_rank == 1.0
     assert 0.0 <= report.recommended_min_score <= 1.0
-    assert 0.0 <= report.cutoff_metrics.false_accept_rate <= 1.0
+    assert report.max_false_accept_rate == 0.0
+    assert report.cutoff_metrics.false_accept_rate == 0.0
 
 
 def test_evaluation_requires_both_answerability_labels() -> None:
