@@ -14,6 +14,24 @@ questions:
     expected_source_ids:
       - red_tool_3_continued
 
+  - id: discharge_teaching_coverage
+    question: What should be covered during discharge teaching?
+    answerable: true
+    expected_source_ids:
+      - red_tool_3_continued
+
+  - id: check_discharge_plan_understanding
+    question: How can staff tell whether a patient understands the written discharge plan?
+    answerable: true
+    expected_source_ids:
+      - red_tool_3_continued
+
+  - id: patient_does_not_understand_plan
+    question: What should staff do when a patient does not understand the discharge plan?
+    answerable: true
+    expected_source_ids:
+      - red_tool_3_continued
+
   - id: pending_results
     question: How should test or lab results that are pending at discharge be followed up?
     answerable: true
