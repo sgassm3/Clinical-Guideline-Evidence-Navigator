@@ -26,5 +26,15 @@ ollama pull qwen3:8b
 
 The provider uses `http://localhost:11434` and does not need an API key. Set `OLLAMA_MODEL` to choose another model already installed locally. Avoid model names ending in `:cloud`; to disable Ollama cloud features entirely, set `OLLAMA_NO_CLOUD=1` for the Ollama server and restart it.
 
+## Ask a question from the command line
+
+With the project installed and Ollama running, ask one general workflow question:
+
+```powershell
+python -m clinical_guideline_evidence_navigator "What should be covered during discharge teaching?"
+```
+
+The command reads pages from `data/cache/` when available, retrieves supporting passages, and prints the answer with source links and cited excerpts. It may try to fetch catalog pages that are not cached. Do not include patient-identifying information.
+
 The OpenAI adapter remains an optional alternative. It is excluded from normal installs; enabling it requires the `openai` extra and an API key, and API usage may incur separate charges.
 
