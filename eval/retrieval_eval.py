@@ -35,6 +35,7 @@ class EvaluationQuestion:
     question: str
     answerable: bool
     expected_source_ids: frozenset[str]
+    category: str = "standard"
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,9 @@ def load_questions(path: Path) -> list[EvaluationQuestion]:
         answerable = item.get("answerable")
         if not isinstance(answerable, bool):
             raise ValueError(f"Question '{question_id}' must have a boolean answerable label.")
+        category = item.get("category", "standard")
+        if not isinstance(category, str) or not category.strip():
+            raise ValueError(f"Question '{question_id}' must have a non-empty category.")
         if answerable != bool(expected_sources):
             raise ValueError(
                 f"Question '{question_id}' must list expected sources when answerable "
@@ -103,6 +107,7 @@ def load_questions(path: Path) -> list[EvaluationQuestion]:
                 question=str(question_text),
                 answerable=answerable,
                 expected_source_ids=frozenset(str(source_id) for source_id in expected_sources),
+                category=category,
             )
         )
 

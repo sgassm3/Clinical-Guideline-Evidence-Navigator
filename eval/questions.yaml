@@ -92,28 +92,40 @@ questions:
     question: Which validated readmission-risk score and numeric cutoff does the RED Toolkit recommend for prioritizing discharge follow-up?
     answerable: false
     expected_source_ids: []
+    category: hard_negative
 
   - id: discharge_educator_staffing_ratio
     question: What nurse-to-patient staffing ratio does the RED Toolkit recommend for discharge educators?
     answerable: false
     expected_source_ids: []
+    category: hard_negative
 
   - id: followup_call_billing_code
     question: Which billing code should a hospital use to receive reimbursement for RED follow-up calls?
     answerable: false
     expected_source_ids: []
+    category: hard_negative
 
   - id: required_health_literacy_instrument
     question: Which validated health-literacy screening instrument does the toolkit require staff to use before discharge?
     answerable: false
     expected_source_ids: []
+    category: hard_negative
 
-  - id: discharge_summary_legal_deadline
-    question: What federal regulation sets the deadline for transmitting the discharge summary to the primary care clinician?
-    answerable: false
-    expected_source_ids: []
+  - id: discharge_summary_timeframe
+    question: How many hours after discharge does the RED Toolkit require hospitals to send the discharge summary to the primary care clinician?
+    answerable: true
+    expected_source_ids:
+      - red_tool_3_continued
 
   - id: readmission_target
     question: What numerical 30-day readmission reduction target does the RED Toolkit require hospitals to achieve?
     answerable: false
     expected_source_ids: []
+    category: hard_negative
+
+  - id: missed_discharge_summary_penalty
+    question: What penalty does the RED Toolkit require for missing the 24-hour deadline to transmit the discharge summary to the PCP?
+    answerable: false
+    expected_source_ids: []
+    category: hard_negative

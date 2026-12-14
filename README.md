@@ -35,6 +35,14 @@ python -m eval.retrieval_eval
 
 It reports TF-IDF, embedding, and hybrid reciprocal rank fusion results separately. The hybrid retriever combines rank positions using reciprocal rank fusion, so it does not directly mix the lexical and embedding score scales. Each retriever gets its own suggested cutoff; do not compare those cutoff values as if they were on the same scale.
 
+Run the hard-negative answer-flow evaluation with Ollama running:
+
+```powershell
+python -m eval.generation_eval
+```
+
+This sends the six questions marked `hard_negative` through the current TF-IDF cutoff, scope check, answer generator, and citation-support verifier. It reports unavailable model checks as inconclusive rather than counting them as successful abstentions.
+
 ## Ask a question from the command line
 
 With the project installed and Ollama running, ask one general workflow question:

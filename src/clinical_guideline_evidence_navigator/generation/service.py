@@ -1,6 +1,7 @@
 """Coordinate evidence-grounded answers and fail closed when checks fail."""
 
 from collections.abc import Sequence
+import re
 from typing import Protocol
 
 from clinical_guideline_evidence_navigator.ingestion import EvidencePassage
@@ -17,6 +18,7 @@ from .contracts import (
 
 ABSTENTION_TEXT = "Insufficient evidence in the indexed sources"
 DEFAULT_MIN_SCORE = 0.262
+_NUMERIC_DETAIL = re.compile(r"(?<!\w)\d+(?:,\d{3})*(?:\.\d+)?%?")
 
 
 class AnswerGenerator(Protocol):
@@ -74,6 +76,9 @@ def answer_question(
                 return _abstain("unknown_citation")
             cited_passages.append(passage)
 
+        if not _numeric_details_are_supported(claim.text, cited_passages):
+            return _abstain("unsupported_claim")
+
         try:
             is_supported = verifier.supports(claim, cited_passages)
         except ModelProviderError:
@@ -106,3 +111,17 @@ def _abstain(reason: str) -> NavigatorResponse:
         abstained=True,
         abstention_reason=reason,
     )
+
+
+def _numeric_details_are_supported(
+    claim_text: str,
+    cited_passages: Sequence[EvidencePassage],
+) -> bool:
+    """Reject numeric specifics that do not appear in the cited passage text."""
+    claim_numbers = set(_NUMERIC_DETAIL.findall(claim_text))
+    if not claim_numbers:
+        return True
+
+    evidence_text = " ".join(passage.text for passage in cited_passages)
+    evidence_numbers = set(_NUMERIC_DETAIL.findall(evidence_text))
+    return claim_numbers.issubset(evidence_numbers)

@@ -115,6 +115,29 @@ def test_answer_question_abstains_when_verifier_rejects_claim() -> None:
     assert response.citations == ()
 
 
+def test_answer_question_rejects_unsupported_numeric_detail() -> None:
+    passage = _passage("The discharge summary should be sent to the next clinician.")
+    claim = AnswerClaim(
+        "The summary must be sent within 24 hours.",
+        (passage.passage_id,),
+    )
+    verifier = FakeVerifier(supported=True)
+
+    response = answer_question(
+        "How soon must the summary be sent?",
+        [RetrievedPassage(passage, 0.8)],
+        FakeGenerator(AnswerDraft((claim,))),
+        verifier,
+        FakeScopePolicy(in_scope=True),
+    )
+
+    assert response.answer == ABSTENTION_TEXT
+    assert response.abstained is True
+    assert response.abstention_reason == "unsupported_claim"
+    assert response.citations == ()
+    assert verifier.checked_passages == []
+
+
 def test_answer_question_abstains_when_generator_returns_no_claims() -> None:
     response = answer_question(
         "How should calls be documented?",
