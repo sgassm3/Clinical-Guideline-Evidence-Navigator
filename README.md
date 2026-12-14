@@ -33,7 +33,7 @@ Run the retrieval comparison after downloading both models:
 python -m eval.retrieval_eval
 ```
 
-It reports TF-IDF and embedding results separately. Their score cutoffs are specific to each retriever and should not be compared as if they were on the same scale.
+It reports TF-IDF, embedding, and hybrid reciprocal rank fusion results separately. The hybrid retriever combines rank positions using reciprocal rank fusion, so it does not directly mix the lexical and embedding score scales. Each retriever gets its own suggested cutoff; do not compare those cutoff values as if they were on the same scale.
 
 ## Ask a question from the command line
 

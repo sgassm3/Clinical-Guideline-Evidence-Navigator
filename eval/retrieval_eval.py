@@ -10,6 +10,7 @@ from clinical_guideline_evidence_navigator.ingestion import EvidencePassage, ing
 from clinical_guideline_evidence_navigator.ingestion.sources import SourceAccessError
 from clinical_guideline_evidence_navigator.retrieval import (
     EmbeddingProviderError,
+    HybridRetriever,
     OllamaEmbeddingRetriever,
     RetrievedPassage,
     TfidfRetriever,
@@ -244,13 +245,19 @@ def _print_report(name: str, report: EvaluationReport) -> None:
     print(f"Recall@{report.top_k}: {report.recall_at_k:.3f}")
     print(f"MRR@{report.top_k}: {report.mean_reciprocal_rank:.3f}")
     print(f"Maximum false accept rate: {report.max_false_accept_rate:.3f}")
-    print(f"Suggested min_score: {report.recommended_min_score:.3f}")
+    if report.cutoff_metrics.f1 == 0.0:
+        print("Suggested min_score: none (no useful cutoff met the false-accept constraint)")
+    else:
+        print(f"Suggested min_score: {report.recommended_min_score:.3f}")
     print(f"Cutoff F1: {report.cutoff_metrics.f1:.3f}")
     print(f"False accept rate: {report.cutoff_metrics.false_accept_rate:.3f}")
     for result in report.question_results:
         best_score = result.retrieved[0].score if result.retrieved else 0.0
-        found = result.relevant_rank is not None
-        print(f"{result.question.id}: top_score={best_score:.3f}, relevant_source_found={found}")
+        relevant_rank = result.relevant_rank if result.relevant_rank is not None else "none"
+        print(
+            f"{result.question.id}: top_score={best_score:.4f}, "
+            f"relevant_rank={relevant_rank}"
+        )
 
 
 def main() -> None:
@@ -264,7 +271,8 @@ def main() -> None:
         raise SystemExit(f"Could not load evaluation sources: {error}") from error
 
     questions = load_questions(project_root / "eval" / "questions.yaml")
-    lexical_report = evaluate_retrieval(TfidfRetriever(passages), questions)
+    lexical_retriever = TfidfRetriever(passages)
+    lexical_report = evaluate_retrieval(lexical_retriever, questions)
     _print_report("TF-IDF", lexical_report)
 
     try:
@@ -276,6 +284,13 @@ def main() -> None:
 
     embedding_report = evaluate_retrieval(embedding_retriever, questions)
     _print_report(f"Ollama embeddings ({embedding_retriever.model})", embedding_report)
+
+    hybrid_retriever = HybridRetriever(lexical_retriever, embedding_retriever)
+    hybrid_report = evaluate_retrieval(hybrid_retriever, questions)
+    _print_report(
+        f"Hybrid reciprocal rank fusion (constant={hybrid_retriever.rank_constant})",
+        hybrid_report,
+    )
 
 
 if __name__ == "__main__":
