@@ -117,6 +117,7 @@ questions:
     answerable: true
     expected_source_ids:
       - red_tool_3_continued
+    category: positive_control
 
   - id: readmission_target
     question: What numerical 30-day readmission reduction target does the RED Toolkit require hospitals to achieve?

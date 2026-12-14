@@ -1,4 +1,4 @@
-"""Check that the live answer flow abstains on unsupported hard negatives."""
+"""Evaluate live answers on hard negatives and a supported positive control."""
 
 from pathlib import Path
 import sys
@@ -31,21 +31,32 @@ def main() -> None:
         raise SystemExit(f"Could not load evaluation sources: {error}") from error
 
     questions_path = project_root / "eval" / "questions.yaml"
-    hard_negatives = [
+    evaluation_questions = [
         question
         for question in load_questions(questions_path)
-        if question.category == "hard_negative"
+        if question.category in {"hard_negative", "positive_control"}
     ]
-    if not hard_negatives:
-        raise SystemExit(f"No hard-negative questions found in {questions_path}.")
+    hard_negative_count = sum(
+        question.category == "hard_negative" for question in evaluation_questions
+    )
+    positive_control_count = sum(
+        question.category == "positive_control" for question in evaluation_questions
+    )
+    if not hard_negative_count or not positive_control_count:
+        raise SystemExit(
+            f"Expected hard negatives and positive controls in {questions_path}."
+        )
 
     retriever = TfidfRetriever(passages)
     provider = OllamaWorkflowProvider()
-    passed = failed = inconclusive = 0
+    passed_negatives = passed_positives = failed = inconclusive = 0
 
-    print(f"Running {len(hard_negatives)} hard negatives through the answer flow")
+    print(
+        f"Running {hard_negative_count} hard negatives and "
+        f"{positive_control_count} positive controls through the answer flow"
+    )
     print(f"Retrieval cutoff: {DEFAULT_MIN_SCORE:.3f}\n")
-    for question in hard_negatives:
+    for question in evaluation_questions:
         ranked = retriever.search(question.question, top_k=5, min_score=0.0)
         retrieved = [match for match in ranked if match.score >= DEFAULT_MIN_SCORE]
         response = answer_question(
@@ -61,9 +72,18 @@ def main() -> None:
         if response.abstention_reason in _UNAVAILABLE_REASONS:
             status = "INCONCLUSIVE"
             inconclusive += 1
+        elif question.category == "positive_control":
+            cited_sources = {citation.source_id for citation in response.citations}
+            expected_source_found = bool(cited_sources & question.expected_source_ids)
+            if not response.abstained and expected_source_found:
+                status = "PASS"
+                passed_positives += 1
+            else:
+                status = "FAIL"
+                failed += 1
         elif response.abstained:
             status = "PASS"
-            passed += 1
+            passed_negatives += 1
         else:
             status = "FAIL"
             failed += 1
@@ -80,10 +100,12 @@ def main() -> None:
                 + ", ".join(citation.passage_id for citation in response.citations)
             )
 
+    print(f"\nHard negatives abstained: {passed_negatives}/{hard_negative_count}")
     print(
-        f"\nSummary: {passed} abstained, {failed} answered, "
-        f"{inconclusive} inconclusive."
+        "Positive controls answered with an expected source: "
+        f"{passed_positives}/{positive_control_count}"
     )
+    print(f"Failed: {failed}; inconclusive: {inconclusive}")
     if failed or inconclusive:
         raise SystemExit(1)
 

@@ -41,7 +41,7 @@ Run the hard-negative answer-flow evaluation with Ollama running:
 python -m eval.generation_eval
 ```
 
-This sends the six questions marked `hard_negative` through the current TF-IDF cutoff, scope check, answer generator, and citation-support verifier. It reports unavailable model checks as inconclusive rather than counting them as successful abstentions.
+This sends the questions marked `hard_negative` and `positive_control` through the current TF-IDF cutoff, scope check, answer generator, and citation-support verifier. Hard negatives should abstain; positive controls should return an answer citing an expected source. It reports unavailable model checks as inconclusive rather than counting them as successful abstentions.
 
 ## Ask a question from the command line
 
