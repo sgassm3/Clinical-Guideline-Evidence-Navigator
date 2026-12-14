@@ -81,6 +81,13 @@ def answer_question(
 
         try:
             is_supported = verifier.supports(claim, cited_passages)
+            if not is_supported and len(cited_passages) > 1:
+                cited_passages = [
+                    passage
+                    for passage in cited_passages
+                    if verifier.supports(claim, [passage])
+                ]
+                is_supported = bool(cited_passages)
         except ModelProviderError:
             return _abstain("support_check_unavailable")
         if not is_supported:

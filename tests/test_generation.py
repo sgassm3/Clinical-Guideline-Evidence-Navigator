@@ -115,6 +115,30 @@ def test_answer_question_abstains_when_verifier_rejects_claim() -> None:
     assert response.citations == ()
 
 
+def test_answer_question_keeps_individually_verified_citation_after_combined_check_fails() -> None:
+    related = _passage("The discharge plan is discussed with the patient.")
+    direct = _passage(
+        "Use the teach-back method to confirm the patient's understanding.",
+        passage_id="red_tool_3_continued:0032",
+    )
+    claim = AnswerClaim(
+        "Use teach-back to confirm patient understanding.",
+        (related.passage_id, direct.passage_id),
+    )
+    verifier = SelectiveVerifier(direct_passage_id=direct.passage_id)
+
+    response = answer_question(
+        "How can understanding be checked?",
+        [RetrievedPassage(related, 0.8), RetrievedPassage(direct, 0.7)],
+        FakeGenerator(AnswerDraft((claim,))),
+        verifier,
+        FakeScopePolicy(in_scope=True),
+    )
+
+    assert response.abstained is False
+    assert [citation.passage_id for citation in response.citations] == [direct.passage_id]
+
+
 def test_answer_question_rejects_unsupported_numeric_detail() -> None:
     passage = _passage("The discharge summary should be sent to the next clinician.")
     claim = AnswerClaim(
@@ -183,9 +207,27 @@ class FakeScopePolicy:
         return self.in_scope
 
 
-def _passage(text: str) -> EvidencePassage:
+class SelectiveVerifier:
+    def __init__(self, direct_passage_id: str) -> None:
+        self.direct_passage_id = direct_passage_id
+
+    def supports(
+        self,
+        claim: AnswerClaim,
+        cited_passages: Sequence[EvidencePassage],
+    ) -> bool:
+        return (
+            len(cited_passages) == 1
+            and cited_passages[0].passage_id == self.direct_passage_id
+        )
+
+
+def _passage(
+    text: str,
+    passage_id: str = "red_tool_5:0001",
+) -> EvidencePassage:
     return EvidencePassage(
-        passage_id="red_tool_5:0001",
+        passage_id=passage_id,
         source_id="red_tool_5",
         source_title="Tool 5: Follow-up Phone Call",
         source_url="https://www.ahrq.gov/patient-safety/settings/hospital/red/toolkit/redtool5.html",

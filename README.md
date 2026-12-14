@@ -75,5 +75,21 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/query -ContentType "ap
 
 The JSON response includes the answer, citation excerpts, and abstention status. Interactive API documentation is available at `http://127.0.0.1:8000/docs`.
 
+## Run the Streamlit interface
+
+Install the optional interface dependency:
+
+```powershell
+python -m pip install -e ".[app]"
+```
+
+Keep the API running in one terminal, then start the interface from the project root in another:
+
+```powershell
+streamlit run app/main.py
+```
+
+The page sends questions to the local API and displays the answer, source links, exact excerpts, or the abstention message. Set `NAVIGATOR_API_URL` if the API is running at a different local address.
+
 The OpenAI adapter remains an optional alternative. It is excluded from normal installs; enabling it requires the `openai` extra and an API key, and API usage may incur separate charges.
 
