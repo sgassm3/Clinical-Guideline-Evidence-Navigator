@@ -49,6 +49,16 @@ questions:
     answerable: true
     expected_source_ids:
       - red_tool_5
+    expected_sections:
+      - Review Health History and Discharge Plans
+
+  - id: phone_call_preparation_broad
+    question: What should staff review before making a postdischarge follow-up call?
+    answerable: true
+    expected_source_ids:
+      - red_tool_5
+    expected_sections:
+      - Review Health History and Discharge Plans
 
   - id: phone_call_documentation
     question: What information should be documented after the postdischarge follow-up call?

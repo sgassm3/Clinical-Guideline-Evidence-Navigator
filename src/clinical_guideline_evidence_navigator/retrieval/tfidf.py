@@ -8,6 +8,8 @@ from sklearn.preprocessing import Normalizer
 
 from clinical_guideline_evidence_navigator.ingestion import EvidencePassage
 
+from .query_expansion import expand_query
+
 
 @dataclass(frozen=True)
 class RetrievedPassage:
@@ -60,7 +62,7 @@ class TfidfRetriever:
         if not query.strip():
             return []
 
-        query_vector = self._vectorizer.transform([query])
+        query_vector = self._vectorizer.transform([expand_query(query)])
         scores = (self._passage_vectors @ query_vector.T).toarray().ravel()
         ranked_indices = sorted(
             range(len(self._passages)),

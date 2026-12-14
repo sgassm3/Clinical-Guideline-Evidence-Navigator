@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -16,13 +17,17 @@ def test_load_questions_reads_answerable_and_unanswerable_examples() -> None:
         question for question in questions if question.id == "followup_appointments"
     )
 
-    assert len(questions) == 22
+    assert len(questions) == 23
     assert any(question.answerable for question in questions)
     assert any(not question.answerable for question in questions)
     assert appointment_question.expected_source_ids == {
         "red_tool_3",
         "red_tool_3_continued",
     }
+    broad_question = next(
+        question for question in questions if question.id == "phone_call_preparation_broad"
+    )
+    assert broad_question.expected_sections == {"Review Health History and Discharge Plans"}
     assert all(
         question.expected_source_ids if question.answerable else not question.expected_source_ids
         for question in questions
@@ -45,6 +50,7 @@ def test_evaluation_reports_ranking_metrics_and_tunes_cutoff() -> None:
 
     assert report.recall_at_k == 1.0
     assert report.mean_reciprocal_rank == 1.0
+    assert report.section_recall_at_k is None
     assert 0.0 <= report.recommended_min_score <= 1.0
     assert report.max_false_accept_rate == 0.0
     assert report.cutoff_metrics.false_accept_rate == 0.0
@@ -59,7 +65,49 @@ def test_evaluation_requires_both_answerability_labels() -> None:
         evaluate_retrieval(retriever, answerable_only)
 
 
-def _passage(passage_id: str, text: str) -> EvidencePassage:
+def test_section_labels_require_the_expected_supporting_section() -> None:
+    passages = [
+        _passage(
+            "wrong-section",
+            "Before the postdischarge follow-up call, review general workflow information.",
+            section="Purpose of This Tool",
+        ),
+        _passage(
+            "supporting-section",
+            "Review the discharge summary and care plan.",
+            section="Review Health History and Discharge Plans",
+        ),
+    ]
+    questions = load_questions(PROJECT_ROOT / "eval" / "questions.yaml")
+    broad_question = next(
+        question for question in questions if question.id == "phone_call_preparation_broad"
+    )
+    source_only_question = replace(
+        broad_question,
+        question="What general workflow is used for postdischarge follow-up calls?",
+    )
+
+    report = evaluate_retrieval(
+        TfidfRetriever(passages),
+        [
+            source_only_question,
+            next(question for question in questions if question.id == "individual_insulin_dose"),
+        ],
+        top_k=1,
+    )
+
+    result = next(
+        result for result in report.question_results
+        if result.question.id == "phone_call_preparation_broad"
+    )
+    assert result.relevant_rank == 1
+    assert result.evidence_rank is None
+    assert report.section_recall_at_k == 0.0
+
+
+def _passage(
+    passage_id: str, text: str, section: str = "Discharge workflow"
+) -> EvidencePassage:
     source_id = "red_tool_3" if passage_id == "follow-up" else "red_tool_5"
     return EvidencePassage(
         passage_id=passage_id,
@@ -68,6 +116,6 @@ def _passage(passage_id: str, text: str) -> EvidencePassage:
         source_url="https://example.org/workflow",
         source_publisher="Example publisher",
         page_reviewed="2025-03",
-        section="Discharge workflow",
+        section=section,
         text=text,
     )

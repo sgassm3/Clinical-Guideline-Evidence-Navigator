@@ -36,6 +36,7 @@ class EvaluationQuestion:
     answerable: bool
     expected_source_ids: frozenset[str]
     category: str = "standard"
+    expected_sections: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,7 @@ class QuestionResult:
     question: EvaluationQuestion
     retrieved: tuple[RetrievedPassage, ...]
     relevant_rank: int | None
+    evidence_rank: int | None
 
 
 @dataclass(frozen=True)
@@ -61,6 +63,8 @@ class EvaluationReport:
     max_false_accept_rate: float
     recall_at_k: float
     mean_reciprocal_rank: float
+    section_recall_at_k: float | None
+    section_mean_reciprocal_rank: float | None
     recommended_min_score: float
     cutoff_metrics: CutoffMetrics
     question_results: tuple[QuestionResult, ...]
@@ -95,6 +99,12 @@ def load_questions(path: Path) -> list[EvaluationQuestion]:
         category = item.get("category", "standard")
         if not isinstance(category, str) or not category.strip():
             raise ValueError(f"Question '{question_id}' must have a non-empty category.")
+        expected_sections = item.get("expected_sections", [])
+        if not isinstance(expected_sections, list) or any(
+            not isinstance(section, str) or not section.strip()
+            for section in expected_sections
+        ):
+            raise ValueError(f"Question '{question_id}' expected_sections must be a list of names.")
         if answerable != bool(expected_sources):
             raise ValueError(
                 f"Question '{question_id}' must list expected sources when answerable "
@@ -108,6 +118,7 @@ def load_questions(path: Path) -> list[EvaluationQuestion]:
                 answerable=answerable,
                 expected_source_ids=frozenset(str(source_id) for source_id in expected_sources),
                 category=category,
+                expected_sections=frozenset(expected_sections),
             )
         )
 
@@ -152,7 +163,15 @@ def evaluate_retrieval(
             ),
             None,
         )
-        results.append(QuestionResult(question, retrieved, relevant_rank))
+        evidence_rank = next(
+            (
+                rank
+                for rank, match in enumerate(retrieved, start=1)
+                if _matches_expected_evidence(question, match)
+            ),
+            None,
+        )
+        results.append(QuestionResult(question, retrieved, relevant_rank, evidence_rank))
 
     answerable_results = [result for result in results if result.question.answerable]
     recall_at_k = sum(result.relevant_rank is not None for result in answerable_results) / len(
@@ -164,12 +183,33 @@ def evaluate_retrieval(
     ]
     mean_reciprocal_rank = sum(reciprocal_ranks) / len(reciprocal_ranks)
 
+    section_labeled_results = [
+        result
+        for result in answerable_results
+        if result.question.expected_sections
+    ]
+    section_reciprocal_ranks = [
+        1.0 / result.evidence_rank if result.evidence_rank is not None else 0.0
+        for result in section_labeled_results
+    ]
+
     cutoff_metrics = tune_cutoff(results, max_false_accept_rate)
     return EvaluationReport(
         top_k=top_k,
         max_false_accept_rate=max_false_accept_rate,
         recall_at_k=recall_at_k,
         mean_reciprocal_rank=mean_reciprocal_rank,
+        section_recall_at_k=(
+            sum(result.evidence_rank is not None for result in section_labeled_results)
+            / len(section_labeled_results)
+            if section_labeled_results
+            else None
+        ),
+        section_mean_reciprocal_rank=(
+            sum(section_reciprocal_ranks) / len(section_reciprocal_ranks)
+            if section_reciprocal_ranks
+            else None
+        ),
         recommended_min_score=cutoff_metrics.min_score,
         cutoff_metrics=cutoff_metrics,
         question_results=tuple(results),
@@ -211,11 +251,11 @@ def _measure_cutoff(results: list[QuestionResult], min_score: float) -> CutoffMe
     for result in results:
         accepted = [match for match in result.retrieved if match.score >= min_score]
         if result.question.answerable:
-            retrieved_expected_source = any(
-                match.passage.source_id in result.question.expected_source_ids
+            retrieved_expected_evidence = any(
+                _matches_expected_evidence(result.question, match)
                 for match in accepted
             )
-            if retrieved_expected_source:
+            if retrieved_expected_evidence:
                 true_positive += 1
             else:
                 false_negative += 1
@@ -240,6 +280,14 @@ def _measure_cutoff(results: list[QuestionResult], min_score: float) -> CutoffMe
     )
 
 
+def _matches_expected_evidence(
+    question: EvaluationQuestion, match: RetrievedPassage
+) -> bool:
+    if match.passage.source_id not in question.expected_source_ids:
+        return False
+    return not question.expected_sections or match.passage.section in question.expected_sections
+
+
 def _ratio(numerator: float, denominator: float) -> float:
     return numerator / denominator if denominator else 0.0
 
@@ -249,6 +297,12 @@ def _print_report(name: str, report: EvaluationReport) -> None:
     print(f"Evaluated {len(report.question_results)} questions at k={report.top_k}")
     print(f"Recall@{report.top_k}: {report.recall_at_k:.3f}")
     print(f"MRR@{report.top_k}: {report.mean_reciprocal_rank:.3f}")
+    if report.section_recall_at_k is not None:
+        print(
+            f"Expected-section Recall@{report.top_k}: "
+            f"{report.section_recall_at_k:.3f} "
+            f"(MRR={report.section_mean_reciprocal_rank:.3f})"
+        )
     print(f"Maximum false accept rate: {report.max_false_accept_rate:.3f}")
     if report.cutoff_metrics.f1 == 0.0:
         print("Suggested min_score: none (no useful cutoff met the false-accept constraint)")
@@ -259,9 +313,10 @@ def _print_report(name: str, report: EvaluationReport) -> None:
     for result in report.question_results:
         best_score = result.retrieved[0].score if result.retrieved else 0.0
         relevant_rank = result.relevant_rank if result.relevant_rank is not None else "none"
+        evidence_rank = result.evidence_rank if result.evidence_rank is not None else "none"
         print(
             f"{result.question.id}: top_score={best_score:.4f}, "
-            f"relevant_rank={relevant_rank}"
+            f"source_rank={relevant_rank}, evidence_rank={evidence_rank}"
         )
 
 

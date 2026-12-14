@@ -8,6 +8,7 @@ import numpy as np
 
 from clinical_guideline_evidence_navigator.ingestion import EvidencePassage
 
+from .query_expansion import expand_query
 from .tfidf import RetrievedPassage
 
 
@@ -50,7 +51,8 @@ class OllamaEmbeddingRetriever:
         if not query.strip():
             return []
 
-        query_vector = self._embed([f"search_query: {query}"])[0]
+        expanded_query = expand_query(query)
+        query_vector = self._embed([f"search_query: {expanded_query}"])[0]
         query_norm = np.linalg.norm(query_vector)
         if query_norm == 0:
             return []

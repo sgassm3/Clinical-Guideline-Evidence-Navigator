@@ -2,6 +2,7 @@ import pytest
 
 from clinical_guideline_evidence_navigator.ingestion import EvidencePassage
 from clinical_guideline_evidence_navigator.retrieval import TfidfRetriever
+from clinical_guideline_evidence_navigator.retrieval.query_expansion import expand_query
 
 
 def test_search_ranks_relevant_passage_first() -> None:
@@ -82,6 +83,50 @@ def test_search_returns_no_results_for_blank_question() -> None:
     retriever = TfidfRetriever([_passage("one", "Prepare the discharge plan.")])
 
     assert retriever.search("   ") == []
+
+
+def test_query_expansion_adds_tool_language_for_followup_call_preparation() -> None:
+    questions = [
+        "What should staff review before making a postdischarge follow-up call?",
+        "What should staff prepare before a post-discharge follow-up phone call?",
+        "What should staff review before a follow-up phone call after discharge?",
+    ]
+
+    for question in questions:
+        expanded = expand_query(question)
+        assert "Review Health History and Discharge Plans" in expanded
+        assert "AHCP" in expanded
+
+
+def test_query_expansion_leaves_unrelated_questions_unchanged() -> None:
+    question = "How soon should the discharge summary be sent to the primary care clinician?"
+
+    assert expand_query(question) == question
+
+
+def test_broad_followup_call_question_finds_the_preparation_section() -> None:
+    retriever = TfidfRetriever(
+        [
+            _passage(
+                "monitoring",
+                "Monitor whether patients receive postdischarge care.",
+                section="Are Patients Receiving Postdischarge Care?",
+            ),
+            _passage(
+                "preparation",
+                "Before calling, review the discharge summary, AHCP, and educator notes.",
+                section="Review Health History and Discharge Plans",
+            ),
+        ]
+    )
+
+    results = retriever.search(
+        "What should staff review before making a postdischarge follow-up call?",
+        top_k=1,
+        min_score=0.0,
+    )
+
+    assert results[0].passage.passage_id == "preparation"
 
 
 def test_retriever_requires_passages() -> None:
