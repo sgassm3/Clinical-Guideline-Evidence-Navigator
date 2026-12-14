@@ -22,9 +22,18 @@ Install Ollama, then download the default model once:
 
 ```powershell
 ollama pull qwen3:8b
+ollama pull nomic-embed-text
 ```
 
-The provider uses `http://localhost:11434` and does not need an API key. Set `OLLAMA_MODEL` to choose another model already installed locally. Avoid model names ending in `:cloud`; to disable Ollama cloud features entirely, set `OLLAMA_NO_CLOUD=1` for the Ollama server and restart it.
+The answer provider uses `http://localhost:11434` and does not need an API key. Set `OLLAMA_MODEL` to choose another answer model already installed locally. The retrieval evaluation also uses the local `nomic-embed-text` model; set `OLLAMA_EMBEDDING_MODEL` to choose another compatible embedding model. Avoid model names ending in `:cloud`; to disable Ollama cloud features entirely, set `OLLAMA_NO_CLOUD=1` for the Ollama server and restart it.
+
+Run the retrieval comparison after downloading both models:
+
+```powershell
+python -m eval.retrieval_eval
+```
+
+It reports TF-IDF and embedding results separately. Their score cutoffs are specific to each retriever and should not be compared as if they were on the same scale.
 
 ## Ask a question from the command line
 

@@ -1,13 +1,31 @@
-"""Measure retrieval quality and estimate a score cutoff from labeled questions."""
+"""Compare lexical and semantic retrieval against labeled workflow questions."""
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 import yaml
 
 from clinical_guideline_evidence_navigator.ingestion import EvidencePassage, ingest_catalog
 from clinical_guideline_evidence_navigator.ingestion.sources import SourceAccessError
-from clinical_guideline_evidence_navigator.retrieval import RetrievedPassage, TfidfRetriever
+from clinical_guideline_evidence_navigator.retrieval import (
+    EmbeddingProviderError,
+    OllamaEmbeddingRetriever,
+    RetrievedPassage,
+    TfidfRetriever,
+)
+
+
+class Retriever(Protocol):
+    """The search interface shared by the lexical and embedding retrievers."""
+
+    def search(
+        self,
+        query: str,
+        top_k: int = 5,
+        min_score: float = 0.0,
+    ) -> list[RetrievedPassage]:
+        """Return passages ordered by relevance to a question."""
 
 
 @dataclass(frozen=True)
@@ -91,7 +109,7 @@ def load_questions(path: Path) -> list[EvaluationQuestion]:
 
 
 def evaluate_retrieval(
-    retriever: TfidfRetriever,
+    retriever: Retriever,
     questions: list[EvaluationQuestion],
     top_k: int = 3,
     max_false_accept_rate: float = 0.0,
@@ -220,20 +238,8 @@ def _ratio(numerator: float, denominator: float) -> float:
     return numerator / denominator if denominator else 0.0
 
 
-def main() -> None:
-    """Run the evaluation against the current curated AHRQ pages."""
-    project_root = Path(__file__).resolve().parents[1]
-    try:
-        passages: list[EvidencePassage] = ingest_catalog(
-            project_root / "data" / "sources.yaml"
-        )
-    except SourceAccessError as error:
-        raise SystemExit(f"Could not load evaluation sources: {error}") from error
-
-    retriever = TfidfRetriever(passages)
-    questions = load_questions(project_root / "eval" / "questions.yaml")
-    report = evaluate_retrieval(retriever, questions)
-
+def _print_report(name: str, report: EvaluationReport) -> None:
+    print(f"\n{name}")
     print(f"Evaluated {len(report.question_results)} questions at k={report.top_k}")
     print(f"Recall@{report.top_k}: {report.recall_at_k:.3f}")
     print(f"MRR@{report.top_k}: {report.mean_reciprocal_rank:.3f}")
@@ -245,6 +251,31 @@ def main() -> None:
         best_score = result.retrieved[0].score if result.retrieved else 0.0
         found = result.relevant_rank is not None
         print(f"{result.question.id}: top_score={best_score:.3f}, relevant_source_found={found}")
+
+
+def main() -> None:
+    """Run the evaluation against the current curated AHRQ pages."""
+    project_root = Path(__file__).resolve().parents[1]
+    try:
+        passages: list[EvidencePassage] = ingest_catalog(
+            project_root / "data" / "sources.yaml"
+        )
+    except SourceAccessError as error:
+        raise SystemExit(f"Could not load evaluation sources: {error}") from error
+
+    questions = load_questions(project_root / "eval" / "questions.yaml")
+    lexical_report = evaluate_retrieval(TfidfRetriever(passages), questions)
+    _print_report("TF-IDF", lexical_report)
+
+    try:
+        embedding_retriever = OllamaEmbeddingRetriever(passages)
+    except EmbeddingProviderError as error:
+        print(f"\nEmbedding evaluation skipped: {error}")
+        print("Download the embedding model with: ollama pull nomic-embed-text")
+        return
+
+    embedding_report = evaluate_retrieval(embedding_retriever, questions)
+    _print_report(f"Ollama embeddings ({embedding_retriever.model})", embedding_report)
 
 
 if __name__ == "__main__":

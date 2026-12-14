@@ -16,7 +16,7 @@ def test_load_questions_reads_answerable_and_unanswerable_examples() -> None:
         question for question in questions if question.id == "followup_appointments"
     )
 
-    assert len(questions) == 12
+    assert len(questions) == 15
     assert any(question.answerable for question in questions)
     assert any(not question.answerable for question in questions)
     assert appointment_question.expected_source_ids == {

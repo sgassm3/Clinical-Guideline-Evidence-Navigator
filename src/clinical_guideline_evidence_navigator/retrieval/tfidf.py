@@ -11,7 +11,7 @@ from clinical_guideline_evidence_navigator.ingestion import EvidencePassage
 
 @dataclass(frozen=True)
 class RetrievedPassage:
-    """A passage and its lexical similarity score for a particular query."""
+    """A passage and its retrieval score for a particular query."""
 
     passage: EvidencePassage
     score: float
