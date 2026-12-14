@@ -53,5 +53,27 @@ python -m clinical_guideline_evidence_navigator "What should be covered during d
 
 The command reads pages from `data/cache/` when available, retrieves supporting passages, and prints the answer with source links and cited excerpts. It may try to fetch catalog pages that are not cached. Do not include patient-identifying information.
 
+## Run the API locally
+
+Refresh the editable installation after adding the API dependencies:
+
+```powershell
+python -m pip install -e .
+```
+
+With Ollama running, start the API from the project root:
+
+```powershell
+uvicorn clinical_guideline_evidence_navigator.api.main:app --reload
+```
+
+Send a request from PowerShell:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/query -ContentType "application/json" -Body '{"question":"How can staff check a patient's understanding of the discharge plan?"}'
+```
+
+The JSON response includes the answer, citation excerpts, and abstention status. Interactive API documentation is available at `http://127.0.0.1:8000/docs`.
+
 The OpenAI adapter remains an optional alternative. It is excluded from normal installs; enabling it requires the `openai` extra and an API key, and API usage may incur separate charges.
 

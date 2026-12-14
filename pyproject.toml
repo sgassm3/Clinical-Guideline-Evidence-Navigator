@@ -10,15 +10,18 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "beautifulsoup4>=4.12",
+    "fastapi>=0.115",
     "httpx>=0.27",
     "numpy>=1.24",
+    "pydantic>=2.0",
     "PyYAML>=6.0",
     "scikit-learn>=1.6",
+    "uvicorn>=0.34",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
-openai = ["openai>=3.68.0", "pydantic>=2.0"]
+openai = ["openai>=3.68.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
