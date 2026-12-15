@@ -14,6 +14,16 @@ questions:
     expected_source_ids:
       - red_tool_3_continued
 
+  - id: teach_back_broad
+    question: How can we check that someone knows what to do once they get home?
+    answerable: true
+    expected_source_ids:
+      - red_tool_3_continued
+    expected_sections:
+      - Assess the Degree of Patient Understanding
+      - Teach-Back
+    category: positive_control
+
   - id: discharge_teaching_coverage
     question: What should be covered during discharge teaching?
     answerable: true
@@ -37,6 +47,15 @@ questions:
     answerable: true
     expected_source_ids:
       - red_tool_3_continued
+
+  - id: pending_results_broad
+    question: If a lab result is not back by discharge, what should happen next?
+    answerable: true
+    expected_source_ids:
+      - red_tool_3_continued
+    expected_sections:
+      - Follow Up on Test or Lab Results That Are Pending at Discharge
+    category: positive_control
 
   - id: patient_language_needs
     question: What communication support should be arranged when a patient needs language assistance?
@@ -127,6 +146,17 @@ questions:
     answerable: true
     expected_source_ids:
       - red_tool_3_continued
+    category: positive_control
+    expected_sections:
+      - Transmit the Discharge Summary to the Postdischarge Clinician
+
+  - id: discharge_summary_timeframe_broad
+    question: When should the patient's primary care clinician receive the discharge summary?
+    answerable: true
+    expected_source_ids:
+      - red_tool_3_continued
+    expected_sections:
+      - Transmit the Discharge Summary to the Postdischarge Clinician
     category: positive_control
 
   - id: readmission_target

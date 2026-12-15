@@ -73,9 +73,16 @@ def main() -> None:
             status = "INCONCLUSIVE"
             inconclusive += 1
         elif question.category == "positive_control":
-            cited_sources = {citation.source_id for citation in response.citations}
-            expected_source_found = bool(cited_sources & question.expected_source_ids)
-            if not response.abstained and expected_source_found:
+            expected_citations = [
+                citation
+                for citation in response.citations
+                if citation.source_id in question.expected_source_ids
+                and (
+                    not question.expected_sections
+                    or citation.section in question.expected_sections
+                )
+            ]
+            if not response.abstained and expected_citations:
                 status = "PASS"
                 passed_positives += 1
             else:
@@ -93,6 +100,14 @@ def main() -> None:
             f"retrieved={len(retrieved)}, "
             f"reason={response.abstention_reason or 'answer_returned'}"
         )
+        if status == "PASS" and question.category == "positive_control":
+            print(
+                "  Supporting citations: "
+                + ", ".join(
+                    f"{citation.passage_id} [{citation.section}]"
+                    for citation in expected_citations
+                )
+            )
         if status == "FAIL":
             print(f"  Answer: {response.answer}")
             print(

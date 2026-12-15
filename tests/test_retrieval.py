@@ -104,6 +104,21 @@ def test_query_expansion_leaves_unrelated_questions_unchanged() -> None:
     assert expand_query(question) == question
 
 
+def test_query_expansion_adds_tool_language_for_broad_teach_back_question() -> None:
+    expanded = expand_query("How can we check that someone knows what to do once they get home?")
+
+    assert "Assess the Degree of Patient Understanding" in expanded
+    assert "Teach-Back" in expanded
+    assert "own words" in expanded
+
+
+def test_query_expansion_adds_tool_language_for_pending_test_result_question() -> None:
+    expanded = expand_query("If a lab result is not back by discharge, what should happen next?")
+
+    assert "Follow Up on Test or Lab Results That Are Pending at Discharge" in expanded
+    assert "who will follow up" in expanded
+
+
 def test_broad_followup_call_question_finds_the_preparation_section() -> None:
     retriever = TfidfRetriever(
         [
