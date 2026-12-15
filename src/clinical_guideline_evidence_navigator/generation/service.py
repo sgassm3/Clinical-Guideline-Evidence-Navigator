@@ -19,6 +19,12 @@ from .contracts import (
 ABSTENTION_TEXT = "Insufficient evidence in the indexed sources"
 DEFAULT_MIN_SCORE = 0.262
 _NUMERIC_DETAIL = re.compile(r"(?<!\w)\d+(?:,\d{3})*(?:\.\d+)?%?")
+_PASSAGE_ID_IN_TEXT = re.compile(r"\b[a-z][a-z0-9_-]*:\d{4,}\b", re.IGNORECASE)
+_ABSENCE_ASSERTION = re.compile(
+    r"\b(?:not\s+(?:specified|mentioned|stated|addressed|provided|identified|described)|"
+    r"(?:does|do)\s+not\s+(?:specify|mention|state|address|provide|identify|describe))\b",
+    re.IGNORECASE,
+)
 
 
 class AnswerGenerator(Protocol):
@@ -78,6 +84,8 @@ def answer_question(
 
         if not _numeric_details_are_supported(claim.text, cited_passages):
             return _abstain("unsupported_claim")
+        if not _absence_assertions_are_supported(claim.text, cited_passages):
+            return _abstain("unsupported_claim")
 
         try:
             is_supported = verifier.supports(claim, cited_passages)
@@ -125,10 +133,26 @@ def _numeric_details_are_supported(
     cited_passages: Sequence[EvidencePassage],
 ) -> bool:
     """Reject numeric specifics that do not appear in the cited passage text."""
-    claim_numbers = set(_NUMERIC_DETAIL.findall(claim_text))
+    text_without_passage_ids = _PASSAGE_ID_IN_TEXT.sub("", claim_text)
+    claim_numbers = set(_NUMERIC_DETAIL.findall(text_without_passage_ids))
     if not claim_numbers:
         return True
 
     evidence_text = " ".join(passage.text for passage in cited_passages)
     evidence_numbers = set(_NUMERIC_DETAIL.findall(evidence_text))
     return claim_numbers.issubset(evidence_numbers)
+
+
+def _absence_assertions_are_supported(
+    claim_text: str,
+    cited_passages: Sequence[EvidencePassage],
+) -> bool:
+    """Require cited text to explicitly support claims that information is absent."""
+    absence_phrases = [
+        match.group(0).casefold() for match in _ABSENCE_ASSERTION.finditer(claim_text)
+    ]
+    if not absence_phrases:
+        return True
+
+    evidence_text = " ".join(passage.text for passage in cited_passages).casefold()
+    return all(phrase in evidence_text for phrase in absence_phrases)

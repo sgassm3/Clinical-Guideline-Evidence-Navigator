@@ -16,7 +16,8 @@ def test_ollama_provider_uses_local_structured_chat_for_all_roles() -> None:
         {
             "claims": [
                 {
-                    "text": "Document the call in the medical record.",
+                    "text": "Document the call in the medical record "
+                    "(passage_id: red_tool_5:0001).",
                     "passage_ids": ["red_tool_5:0001"],
                 }
             ]
@@ -55,6 +56,9 @@ def test_ollama_provider_uses_local_structured_chat_for_all_roles() -> None:
     assert body["options"]["temperature"] == 0
     assert "red_tool_5:0001" in body["messages"][1]["content"]
     assert "Preserve conditions and qualifiers" in body["messages"][0]["content"]
+    assert "Prefer one concise claim" in body["messages"][0]["content"]
+    assert "Do not add related metrics" in body["messages"][0]["content"]
+    assert "never in claim text" in body["messages"][0]["content"]
 
 
 def test_ollama_provider_fails_closed_on_unstructured_output() -> None:

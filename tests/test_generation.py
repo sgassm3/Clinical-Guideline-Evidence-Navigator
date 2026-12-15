@@ -8,6 +8,10 @@ from clinical_guideline_evidence_navigator.generation import (
 )
 from clinical_guideline_evidence_navigator.ingestion import EvidencePassage
 from clinical_guideline_evidence_navigator.retrieval import RetrievedPassage
+from clinical_guideline_evidence_navigator.generation.service import (
+    _absence_assertions_are_supported,
+    _numeric_details_are_supported,
+)
 
 
 def test_answer_question_returns_verified_claim_with_exact_citation() -> None:
@@ -162,6 +166,91 @@ def test_answer_question_rejects_unsupported_numeric_detail() -> None:
     assert verifier.checked_passages == []
 
 
+def test_numeric_check_ignores_passage_id_numbers_in_claim_text() -> None:
+    passage = _passage(
+        "Pending tests and their follow-up details should be recorded in the workbook."
+    )
+    claim = (
+        "Record pending tests and follow-up details in the workbook "
+        "(passage_id: red_tool_3_continued:0007)."
+    )
+
+    assert _numeric_details_are_supported(claim, [passage])
+
+
+def test_answer_question_rejects_absence_claim_not_stated_by_source() -> None:
+    passage = _passage("The discharge summary should be transmitted within 24 hours.")
+    claim = AnswerClaim(
+        "The penalty is not specified in the provided passages.",
+        (passage.passage_id,),
+    )
+    verifier = FakeVerifier(supported=True)
+
+    response = answer_question(
+        "What penalty applies if the summary is late?",
+        [RetrievedPassage(passage, 0.8)],
+        FakeGenerator(AnswerDraft((claim,))),
+        verifier,
+        FakeScopePolicy(in_scope=True),
+    )
+
+    assert response.answer == ABSTENTION_TEXT
+    assert response.abstained is True
+    assert response.abstention_reason == "unsupported_claim"
+    assert response.citations == ()
+    assert verifier.checked_passages == []
+
+
+def test_answer_question_accepts_absence_claim_explicitly_stated_in_source() -> None:
+    passage = _passage("The penalty is not specified for late summaries.")
+    claim = AnswerClaim(
+        "The penalty is not specified.",
+        (passage.passage_id,),
+    )
+
+    response = answer_question(
+        "What penalty applies if the summary is late?",
+        [RetrievedPassage(passage, 0.8)],
+        FakeGenerator(AnswerDraft((claim,))),
+        FakeVerifier(supported=True),
+        FakeScopePolicy(in_scope=True),
+    )
+
+    assert response.abstained is False
+    assert response.answer == claim.text
+
+
+def test_answer_question_accepts_supported_24_hour_discharge_summary_claim() -> None:
+    passage = _passage(
+        "Transmit the hospital discharge summary to the primary care clinician within "
+        "24 hours after discharge.",
+        passage_id="red_tool_3_continued:0042",
+        source_id="red_tool_3_continued",
+        section="Transmit the Discharge Summary to the Postdischarge Clinician",
+    )
+    claim = AnswerClaim(
+        "Transmit the discharge summary to the primary care clinician within 24 hours "
+        "after discharge.",
+        (passage.passage_id,),
+    )
+    verifier = FakeVerifier(supported=True)
+
+    response = answer_question(
+        "How soon should the discharge summary be sent to the primary care clinician?",
+        [RetrievedPassage(passage, 0.8)],
+        FakeGenerator(AnswerDraft((claim,))),
+        verifier,
+        FakeScopePolicy(in_scope=True),
+    )
+
+    assert response.answer == claim.text
+    assert response.abstained is False
+    assert len(response.citations) == 1
+    assert response.citations[0].passage_id == "red_tool_3_continued:0042"
+    assert response.citations[0].section == "Transmit the Discharge Summary to the Postdischarge Clinician"
+    assert verifier.checked_passages == [passage]
+
+
 def test_answer_question_abstains_when_generator_returns_no_claims() -> None:
     response = answer_question(
         "How should calls be documented?",
@@ -225,14 +314,16 @@ class SelectiveVerifier:
 def _passage(
     text: str,
     passage_id: str = "red_tool_5:0001",
+    source_id: str = "red_tool_5",
+    section: str = "Documenting Your Call",
 ) -> EvidencePassage:
     return EvidencePassage(
         passage_id=passage_id,
-        source_id="red_tool_5",
+        source_id=source_id,
         source_title="Tool 5: Follow-up Phone Call",
         source_url="https://www.ahrq.gov/patient-safety/settings/hospital/red/toolkit/redtool5.html",
         source_publisher="Agency for Healthcare Research and Quality",
         page_reviewed="2025-03",
-        section="Documenting Your Call",
+        section=section,
         text=text,
     )
