@@ -54,6 +54,7 @@ def test_ollama_provider_uses_local_structured_chat_for_all_roles() -> None:
     assert body["format"]["type"] == "object"
     assert body["options"]["temperature"] == 0
     assert "red_tool_5:0001" in body["messages"][1]["content"]
+    assert "Preserve conditions and qualifiers" in body["messages"][0]["content"]
 
 
 def test_ollama_provider_fails_closed_on_unstructured_output() -> None:

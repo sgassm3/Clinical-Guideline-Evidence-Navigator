@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 
 from clinical_guideline_evidence_navigator.generation import (
+    NavigatorResponse,
     OllamaWorkflowProvider,
     answer_question,
 )
@@ -12,7 +13,7 @@ from clinical_guideline_evidence_navigator.ingestion import ingest_catalog
 from clinical_guideline_evidence_navigator.ingestion.sources import SourceAccessError
 from clinical_guideline_evidence_navigator.retrieval import TfidfRetriever
 
-from .retrieval_eval import load_questions
+from .retrieval_eval import EvaluationQuestion, load_questions
 
 
 _UNAVAILABLE_REASONS = {
@@ -34,7 +35,11 @@ def main() -> None:
     evaluation_questions = [
         question
         for question in load_questions(questions_path)
-        if question.category in {"hard_negative", "positive_control"}
+        if question.category in {
+            "hard_negative",
+            "positive_control",
+            "qualifier_control",
+        }
     ]
     hard_negative_count = sum(
         question.category == "hard_negative" for question in evaluation_questions
@@ -42,18 +47,22 @@ def main() -> None:
     positive_control_count = sum(
         question.category == "positive_control" for question in evaluation_questions
     )
-    if not hard_negative_count or not positive_control_count:
+    qualifier_control_count = sum(
+        question.category == "qualifier_control" for question in evaluation_questions
+    )
+    if not hard_negative_count or not positive_control_count or not qualifier_control_count:
         raise SystemExit(
-            f"Expected hard negatives and positive controls in {questions_path}."
+            f"Expected hard negatives, positive controls, and a qualifier control in {questions_path}."
         )
 
     retriever = TfidfRetriever(passages)
     provider = OllamaWorkflowProvider()
-    passed_negatives = passed_positives = failed = inconclusive = 0
+    passed_negatives = passed_positives = passed_qualifiers = failed = inconclusive = 0
 
     print(
         f"Running {hard_negative_count} hard negatives and "
-        f"{positive_control_count} positive controls through the answer flow"
+        f"{positive_control_count} positive controls and {qualifier_control_count} qualifier "
+        "control through the answer flow"
     )
     print(f"Retrieval cutoff: {DEFAULT_MIN_SCORE:.3f}\n")
     for question in evaluation_questions:
@@ -82,9 +91,19 @@ def main() -> None:
                     or citation.section in question.expected_sections
                 )
             ]
-            if not response.abstained and expected_citations:
+            preserves_qualifiers = _preserves_required_phrases(
+                question, response.answer
+            )
+            if not response.abstained and expected_citations and preserves_qualifiers:
                 status = "PASS"
                 passed_positives += 1
+            else:
+                status = "FAIL"
+                failed += 1
+        elif question.category == "qualifier_control":
+            if _qualifier_control_passes(question, response):
+                status = "PASS"
+                passed_qualifiers += 1
             else:
                 status = "FAIL"
                 failed += 1
@@ -108,8 +127,26 @@ def main() -> None:
                     for citation in expected_citations
                 )
             )
+        elif status == "PASS" and question.category == "qualifier_control":
+            if response.abstained:
+                print("  Unsafe or unsupported draft was rejected by the support check.")
+            else:
+                print(
+                    "  Supporting citations: "
+                    + ", ".join(
+                        f"{citation.passage_id} [{citation.section}]"
+                        for citation in response.citations
+                    )
+                )
         if status == "FAIL":
             print(f"  Answer: {response.answer}")
+            missing_phrases = [
+                phrase
+                for phrase in question.required_answer_phrases
+                if phrase.casefold() not in response.answer.casefold()
+            ]
+            if missing_phrases:
+                print(f"  Missing required qualifier(s): {', '.join(missing_phrases)}")
             print(
                 "  Citations: "
                 + ", ".join(citation.passage_id for citation in response.citations)
@@ -120,9 +157,37 @@ def main() -> None:
         "Positive controls answered with an expected source: "
         f"{passed_positives}/{positive_control_count}"
     )
+    print(f"Qualifier regressions safely handled: {passed_qualifiers}/{qualifier_control_count}")
     print(f"Failed: {failed}; inconclusive: {inconclusive}")
     if failed or inconclusive:
         raise SystemExit(1)
+
+
+def _preserves_required_phrases(question: EvaluationQuestion, answer: str) -> bool:
+    """Check answer text for qualifiers explicitly labeled in the evaluation set."""
+    normalized_answer = answer.casefold()
+    return all(
+        phrase.casefold() in normalized_answer
+        for phrase in question.required_answer_phrases
+    )
+
+
+def _qualifier_control_passes(
+    question: EvaluationQuestion, response: NavigatorResponse
+) -> bool:
+    """Pass only a qualified, cited answer or a fail-closed rejection of its draft."""
+    if response.abstained:
+        return response.abstention_reason == "unsupported_claim"
+
+    has_expected_citation = any(
+        citation.source_id in question.expected_source_ids
+        and (
+            not question.expected_sections
+            or citation.section in question.expected_sections
+        )
+        for citation in response.citations
+    )
+    return has_expected_citation and _preserves_required_phrases(question, response.answer)
 
 
 if __name__ == "__main__":

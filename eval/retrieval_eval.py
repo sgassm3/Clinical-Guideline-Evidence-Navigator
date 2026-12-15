@@ -37,6 +37,7 @@ class EvaluationQuestion:
     expected_source_ids: frozenset[str]
     category: str = "standard"
     expected_sections: frozenset[str] = frozenset()
+    required_answer_phrases: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -105,6 +106,14 @@ def load_questions(path: Path) -> list[EvaluationQuestion]:
             for section in expected_sections
         ):
             raise ValueError(f"Question '{question_id}' expected_sections must be a list of names.")
+        required_answer_phrases = item.get("required_answer_phrases", [])
+        if not isinstance(required_answer_phrases, list) or any(
+            not isinstance(phrase, str) or not phrase.strip()
+            for phrase in required_answer_phrases
+        ):
+            raise ValueError(
+                f"Question '{question_id}' required_answer_phrases must be a list of phrases."
+            )
         if answerable != bool(expected_sources):
             raise ValueError(
                 f"Question '{question_id}' must list expected sources when answerable "
@@ -119,6 +128,7 @@ def load_questions(path: Path) -> list[EvaluationQuestion]:
                 expected_source_ids=frozenset(str(source_id) for source_id in expected_sources),
                 category=category,
                 expected_sections=frozenset(expected_sections),
+                required_answer_phrases=tuple(required_answer_phrases),
             )
         )
 

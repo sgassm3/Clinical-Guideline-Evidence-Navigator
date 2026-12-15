@@ -42,6 +42,17 @@ questions:
     expected_source_ids:
       - red_tool_3_continued
 
+  - id: caregiver_support_qualification
+    question: In what circumstances should a caregiver be involved when a patient cannot understand the discharge plan?
+    answerable: true
+    expected_source_ids:
+      - red_tool_3_continued
+    expected_sections:
+      - What If My Patient Cannot Understand the Discharge Plan?
+    required_answer_phrases:
+      - in some cases
+    category: qualifier_control
+
   - id: pending_results
     question: How should test or lab results that are pending at discharge be followed up?
     answerable: true

@@ -17,7 +17,7 @@ def test_load_questions_reads_answerable_and_unanswerable_examples() -> None:
         question for question in questions if question.id == "followup_appointments"
     )
 
-    assert len(questions) == 26
+    assert len(questions) == 27
     assert any(question.answerable for question in questions)
     assert any(not question.answerable for question in questions)
     assert appointment_question.expected_source_ids == {
@@ -28,7 +28,7 @@ def test_load_questions_reads_answerable_and_unanswerable_examples() -> None:
         question for question in questions if question.id == "phone_call_preparation_broad"
     )
     assert broad_question.expected_sections == {"Review Health History and Discharge Plans"}
-    assert sum(bool(question.expected_sections) for question in questions) == 6
+    assert sum(bool(question.expected_sections) for question in questions) == 7
     assert all(
         question.expected_source_ids if question.answerable else not question.expected_source_ids
         for question in questions
