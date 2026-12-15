@@ -88,7 +88,7 @@ python -m eval.generation_eval
 python -m pytest
 ```
 
-On the current small, hand-labeled evaluation set, expected-section Recall@3 was **1.000** for TF-IDF, Ollama embeddings, and hybrid retrieval. The answer-flow evaluation passed **4/4 positive controls**, **6/6 hard negatives**, and **1/1 qualifier regression**. These results guide development; they do not establish clinical accuracy or performance on other workflows.
+On the current small, hand-labeled evaluation set, expected-section Recall@3 was **1.000** for TF-IDF, Ollama embeddings, and hybrid retrieval. This means retrieval found a passage from an expected source and section within the top three results for each answerable evaluation question. The answer-flow evaluation passed **4/4 positive controls**, **6/6 hard negatives**, and **1/1 qualifier regression**. These results guide development; they do not establish clinical accuracy or performance on other workflows.
 
 ## Source catalog and documentation
 
