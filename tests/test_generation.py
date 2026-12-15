@@ -119,6 +119,34 @@ def test_answer_question_abstains_when_verifier_rejects_claim() -> None:
     assert response.citations == ()
 
 
+def test_answer_question_keeps_supported_claim_and_drops_unsupported_claim() -> None:
+    passage = _passage(
+        "Transmit the hospital discharge summary within 24 hours after discharge.",
+        passage_id="red_tool_3_continued:0042",
+    )
+    supported_claim = AnswerClaim(
+        "Transmit the discharge summary within 24 hours after discharge.",
+        (passage.passage_id,),
+    )
+    unsupported_claim = AnswerClaim(
+        "A penalty applies when the deadline is missed.",
+        (passage.passage_id,),
+    )
+    verifier = ClaimSelectiveVerifier(supported_text=supported_claim.text)
+
+    response = answer_question(
+        "How soon should the summary be sent, and what penalty applies if it is late?",
+        [RetrievedPassage(passage, 0.8)],
+        FakeGenerator(AnswerDraft((supported_claim, unsupported_claim))),
+        verifier,
+        FakeScopePolicy(in_scope=True),
+    )
+
+    assert response.abstained is False
+    assert response.answer == supported_claim.text
+    assert [citation.passage_id for citation in response.citations] == [passage.passage_id]
+
+
 def test_answer_question_keeps_individually_verified_citation_after_combined_check_fails() -> None:
     related = _passage("The discharge plan is discussed with the patient.")
     direct = _passage(
@@ -220,6 +248,50 @@ def test_answer_question_accepts_absence_claim_explicitly_stated_in_source() -> 
     assert response.answer == claim.text
 
 
+def test_answer_question_rejects_unqualified_caregiver_recommendation() -> None:
+    passage = _passage(
+        "In some cases, arrange care and support from family, friends, or other caregivers."
+    )
+    claim = AnswerClaim(
+        "Caregivers should be involved when a patient cannot understand the plan.",
+        (passage.passage_id,),
+    )
+    verifier = FakeVerifier(supported=True)
+
+    response = answer_question(
+        "When should caregivers be involved?",
+        [RetrievedPassage(passage, 0.8)],
+        FakeGenerator(AnswerDraft((claim,))),
+        verifier,
+        FakeScopePolicy(in_scope=True),
+    )
+
+    assert response.abstained is True
+    assert response.abstention_reason == "unsupported_claim"
+    assert verifier.checked_passages == []
+
+
+def test_answer_question_accepts_qualified_caregiver_recommendation() -> None:
+    passage = _passage(
+        "In some cases, arrange care and support from family, friends, or other caregivers."
+    )
+    claim = AnswerClaim(
+        "In some cases, involve a caregiver in the plan.",
+        (passage.passage_id,),
+    )
+
+    response = answer_question(
+        "When should caregivers be involved?",
+        [RetrievedPassage(passage, 0.8)],
+        FakeGenerator(AnswerDraft((claim,))),
+        FakeVerifier(supported=True),
+        FakeScopePolicy(in_scope=True),
+    )
+
+    assert response.abstained is False
+    assert response.answer == claim.text
+
+
 def test_answer_question_accepts_supported_24_hour_discharge_summary_claim() -> None:
     passage = _passage(
         "Transmit the hospital discharge summary to the primary care clinician within "
@@ -309,6 +381,18 @@ class SelectiveVerifier:
             len(cited_passages) == 1
             and cited_passages[0].passage_id == self.direct_passage_id
         )
+
+
+class ClaimSelectiveVerifier:
+    def __init__(self, supported_text: str) -> None:
+        self.supported_text = supported_text
+
+    def supports(
+        self,
+        claim: AnswerClaim,
+        cited_passages: Sequence[EvidencePassage],
+    ) -> bool:
+        return claim.text == self.supported_text
 
 
 def _passage(

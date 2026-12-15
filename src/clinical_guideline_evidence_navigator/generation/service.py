@@ -25,6 +25,18 @@ _ABSENCE_ASSERTION = re.compile(
     r"(?:does|do)\s+not\s+(?:specify|mention|state|address|provide|identify|describe))\b",
     re.IGNORECASE,
 )
+_CONDITIONAL_CAREGIVER_SUPPORT = re.compile(
+    r"\bin some cases\b.{0,400}\b(?:family|friends?|caregivers?)\b",
+    re.IGNORECASE | re.DOTALL,
+)
+_CAREGIVER_CLAIM = re.compile(r"\b(?:family|friends?|caregivers?)\b", re.IGNORECASE)
+_QUALIFIED_RECOMMENDATION = re.compile(
+    r"\b(?:in some cases|sometimes|may|might|could)\b", re.IGNORECASE
+)
+_UNIVERSAL_LANGUAGE = re.compile(
+    r"\b(?:always|every(?:one| patient| caregiver)?|all caregivers)\b",
+    re.IGNORECASE,
+)
 
 
 class AnswerGenerator(Protocol):
@@ -71,21 +83,33 @@ def answer_question(
         return _abstain("empty_draft")
 
     citations_by_id: dict[str, Citation] = {}
+    supported_claims = []
+    rejection_reason: str | None = None
     for claim in draft.claims:
         if not claim.text.strip() or not claim.passage_ids:
-            return _abstain("missing_citation")
+            rejection_reason = "missing_citation"
+            continue
 
         cited_passages = []
         for passage_id in claim.passage_ids:
             passage = passages_by_id.get(passage_id)
             if passage is None:
-                return _abstain("unknown_citation")
+                rejection_reason = "unknown_citation"
+                cited_passages = []
+                break
             cited_passages.append(passage)
+        if not cited_passages:
+            continue
 
         if not _numeric_details_are_supported(claim.text, cited_passages):
-            return _abstain("unsupported_claim")
+            rejection_reason = "unsupported_claim"
+            continue
         if not _absence_assertions_are_supported(claim.text, cited_passages):
-            return _abstain("unsupported_claim")
+            rejection_reason = "unsupported_claim"
+            continue
+        if not _source_qualifiers_are_preserved(claim.text, cited_passages):
+            rejection_reason = "unsupported_claim"
+            continue
 
         try:
             is_supported = verifier.supports(claim, cited_passages)
@@ -99,7 +123,10 @@ def answer_question(
         except ModelProviderError:
             return _abstain("support_check_unavailable")
         if not is_supported:
-            return _abstain("unsupported_claim")
+            rejection_reason = "unsupported_claim"
+            continue
+
+        supported_claims.append(claim.text.strip())
 
         for passage in cited_passages:
             citations_by_id.setdefault(
@@ -115,7 +142,10 @@ def answer_question(
                 ),
             )
 
-    answer = " ".join(claim.text.strip() for claim in draft.claims)
+    if not supported_claims:
+        return _abstain(rejection_reason or "unsupported_claim")
+
+    answer = " ".join(supported_claims)
     return NavigatorResponse(answer, tuple(citations_by_id.values()), abstained=False)
 
 
@@ -156,3 +186,23 @@ def _absence_assertions_are_supported(
 
     evidence_text = " ".join(passage.text for passage in cited_passages).casefold()
     return all(phrase in evidence_text for phrase in absence_phrases)
+
+
+def _source_qualifiers_are_preserved(
+    claim_text: str,
+    cited_passages: Sequence[EvidencePassage],
+) -> bool:
+    """Keep caregiver claims conditional when the source limits them to some cases."""
+    if not _CAREGIVER_CLAIM.search(claim_text):
+        return True
+
+    has_conditional_support = any(
+        _CONDITIONAL_CAREGIVER_SUPPORT.search(passage.text)
+        for passage in cited_passages
+    )
+    if not has_conditional_support:
+        return True
+
+    is_qualified = bool(_QUALIFIED_RECOMMENDATION.search(claim_text))
+    is_universal = bool(_UNIVERSAL_LANGUAGE.search(claim_text))
+    return is_qualified and not is_universal
