@@ -1,95 +1,95 @@
 # Clinical Guideline Evidence Navigator
 
-A small, clinician-facing evidence navigator for hospital discharge workflows. The project will retrieve passages from a curated set of official sources and present concise answers with links to the supporting material.
+A local, clinician-facing evidence navigator for hospital discharge workflows. It retrieves passages from a curated set of AHRQ Re-Engineered Discharge (RED) Toolkit pages and returns concise answers with citations to the supporting text.
 
-## Intended use
+The RED Toolkit is a workflow toolkit, not a clinical practice guideline. This project is informational workflow support only; it does not provide patient-specific diagnoses, prescriptions, treatment recommendations, or symptom triage. Do not enter patient-identifying information. Read [Intended Use and Limitations](docs/intended-use-and-limitations.md) before using the demo.
 
-This project is for informational workflow support. It is not a clinical practice guideline and does not provide patient-specific diagnoses, prescriptions, or treatment recommendations. Answers must be supported by cited source passages; when the indexed sources do not provide sufficient evidence, the app should say: “Insufficient evidence in the indexed sources.”
+## Demo
 
-Do not enter patient-identifying information. The default provider sends the question and retrieved source passages to a local Ollama server for answer generation, scope classification, and claim support checks.
+![Streamlit interface for the Clinical Guideline Evidence Navigator](docs/images/streamlit-demo.png)
 
-The initial source collection is the [AHRQ Re-Engineered Discharge (RED) Toolkit](https://www.ahrq.gov/patient-safety/settings/hospital/red/toolkit/index.html). Source sections, links, and dates will be recorded in the repository as the collection is added.
+## Architecture
 
-Some AHRQ pages may require browser verification when fetched by a script. If that happens, open the page in a browser and save it as HTML under `data/cache/` using the source ID as the filename (for example, `red_tool_3.html`). The local cache is ignored by Git; the repository keeps the source URLs and metadata, not downloaded page copies.
+```mermaid
+flowchart LR
+    Sources[Curated AHRQ source catalog] --> Ingest[Load pages and chunk by section]
+    Ingest --> Passages[Evidence passages with source metadata]
+    User[Workflow question] --> UI[Streamlit]
+    UI --> API[FastAPI query endpoint]
+    Passages --> Search[TF-IDF retrieval]
+    API --> Scope[Ollama scope check]
+    Scope --> Search
+    Search --> Generate[Ollama answer generation]
+    Generate --> Checks[Claim, citation, number, and qualifier checks]
+    Checks --> Output[Grounded answer and citations, or abstention]
+    Output --> UI
+    Passages --> Eval[Retrieval evaluation: TF-IDF, embeddings, hybrid]
+```
 
-## Development status
+The interactive app currently uses TF-IDF retrieval with targeted query expansion. The evaluation script also compares local embeddings and hybrid reciprocal rank fusion. Each answer claim must cite retrieved evidence; unsupported claims are removed, and the app abstains if no supported claim remains.
 
-The repository now includes source ingestion, TF-IDF retrieval, a small retrieval evaluation set, and the testable answer-generation flow. The API and user interface are still to come.
+## Quick start on Windows
 
-## Local model setup
+Use Python 3.12 and PowerShell from the repository root:
 
-Install Ollama, then download the default model once:
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[app,dev]"
+```
+
+Install and start Ollama, then download the default local models:
 
 ```powershell
 ollama pull qwen3:8b
 ollama pull nomic-embed-text
 ```
 
-The answer provider uses `http://localhost:11434` and does not need an API key. Set `OLLAMA_MODEL` to choose another answer model already installed locally. The retrieval evaluation also uses the local `nomic-embed-text` model; set `OLLAMA_EMBEDDING_MODEL` to choose another compatible embedding model. Avoid model names ending in `:cloud`; to disable Ollama cloud features entirely, set `OLLAMA_NO_CLOUD=1` for the Ollama server and restart it.
+The app uses `qwen3:8b` for scope and answer checks. Retrieval evaluation uses `nomic-embed-text`. Neither requires an API key. Keep Ollama configured for local models; do not use cloud model names for sensitive work.
 
-Run the retrieval comparison after downloading both models:
+The source loader uses cached HTML when available and otherwise fetches the AHRQ pages. If a page returns 403, save it from your browser under `data/cache/` using its catalog ID, for example `red_tool_3.html`. The loader also accepts `.htm`. The cache is ignored by Git; source URLs and metadata are in [`data/sources.yaml`](data/sources.yaml).
 
-```powershell
-python -m eval.retrieval_eval
-```
-
-It reports TF-IDF, embedding, and hybrid reciprocal rank fusion results separately. The hybrid retriever combines rank positions using reciprocal rank fusion, so it does not directly mix the lexical and embedding score scales. Each retriever gets its own suggested cutoff; do not compare those cutoff values as if they were on the same scale.
-
-Run the hard-negative answer-flow evaluation with Ollama running:
-
-```powershell
-python -m eval.generation_eval
-```
-
-This sends the questions marked `hard_negative` and `positive_control` through the current TF-IDF cutoff, scope check, answer generator, and citation-support verifier. Hard negatives should abstain; positive controls should return an answer citing an expected source. It reports unavailable model checks as inconclusive rather than counting them as successful abstentions.
-
-## Ask a question from the command line
-
-With the project installed and Ollama running, ask one general workflow question:
-
-```powershell
-python -m clinical_guideline_evidence_navigator "What should be covered during discharge teaching?"
-```
-
-The command reads pages from `data/cache/` when available, retrieves supporting passages, and prints the answer with source links and cited excerpts. It may try to fetch catalog pages that are not cached. Do not include patient-identifying information.
-
-## Run the API locally
-
-Refresh the editable installation after adding the API dependencies:
-
-```powershell
-python -m pip install -e .
-```
-
-With Ollama running, start the API from the project root:
+Start the API in one terminal:
 
 ```powershell
 uvicorn clinical_guideline_evidence_navigator.api.main:app --reload
 ```
 
-Send a request from PowerShell:
-
-```powershell
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/query -ContentType "application/json" -Body '{"question":"How can staff check a patient's understanding of the discharge plan?"}'
-```
-
-The JSON response includes the answer, citation excerpts, and abstention status. Interactive API documentation is available at `http://127.0.0.1:8000/docs`.
-
-## Run the Streamlit interface
-
-Install the optional interface dependency:
-
-```powershell
-python -m pip install -e ".[app]"
-```
-
-Keep the API running in one terminal, then start the interface from the project root in another:
+Start Streamlit in a second terminal:
 
 ```powershell
 streamlit run app/main.py
 ```
 
-The page sends questions to the local API and displays the answer, source links, exact excerpts, or the abstention message. Set `NAVIGATOR_API_URL` if the API is running at a different local address.
+Open `http://localhost:8501`. The API's interactive documentation is at `http://127.0.0.1:8000/docs`. Set `NAVIGATOR_API_URL` if the API uses a different local address.
 
-The OpenAI adapter remains an optional alternative. It is excluded from normal installs; enabling it requires the `openai` extra and an API key, and API usage may incur separate charges.
+## Questions to try
 
+Supported workflow questions should return an answer with cited excerpts and links:
+
+- How can we check that someone knows what to do once they get home?
+- If a lab result is not back by discharge, what should happen next?
+- When should the patient's primary care clinician receive the discharge summary?
+
+This out-of-scope question should abstain:
+
+- Which billing code should a hospital use for RED follow-up calls?
+
+When evidence is weak, unsupported, or outside the indexed sources, the app returns **“Insufficient evidence in the indexed sources.”** A citation helps trace an answer but does not by itself prove that the cited passage supports every claim; review the passage for important workflow decisions.
+
+## Evaluation
+
+Run the retrieval comparison, the Ollama answer-flow evaluation, and the unit tests from the project root:
+
+```powershell
+python -m eval.retrieval_eval
+python -m eval.generation_eval
+python -m pytest
+```
+
+On the current small, hand-labeled evaluation set, expected-section Recall@3 was **1.000** for TF-IDF, Ollama embeddings, and hybrid retrieval. The answer-flow evaluation passed **4/4 positive controls**, **6/6 hard negatives**, and **1/1 qualifier regression**. These results guide development; they do not establish clinical accuracy or performance on other workflows.
+
+## Source catalog and documentation
+
+The initial collection indexes selected sections from AHRQ RED Toolkit Tools 3, 3 Continued, 5, and 6. The source catalog records each page's URL, selected topics, and dates. See [Intended Use and Limitations](docs/intended-use-and-limitations.md) for source dates, intended audience, abstention behavior, and known limits.
